@@ -258,6 +258,7 @@ const byBucket = (arr, val, r) => { const m = {}; for (const x of arr) { const k
 // ---------- navigation ----------
 const MENU = [
   ['Brief', 'brief'],
+  ['AI Chat', 'ai'],
   ['Acquisition', [['Overview', 'acq/overview'], ['Google Ads', 'acq/google'], ['Meta Ads', 'acq/meta'], ['SEO & GEO', 'acq/seo']]],
   ['Creators', [['Overview', 'cr/overview'], ['Paid influencers', 'cr/paid'], ['Affiliates', 'cr/affiliates'], ['UGC', 'cr/ugc'], ['Ambassadors', 'cr/ambassadors'], ['Partnerships', 'cr/partners'], ['Content calendar', 'cr/calendar']]],
   ['Analyses', [['Channel funnel', 'an/funnel'], ['Landing pages', 'an/pages'], ['Email', 'an/email'], ['Lead cohorts', 'an/cohorts'], ['Products', 'an/products']]],
@@ -1469,6 +1470,42 @@ document.getElementById('page').addEventListener('click', e => { const b = e.tar
 
 // ---------- render ----------
 let lastRoute;
+
+// ---------- AI Chat (#/ai) ----------
+// The page is drawn by ai-chat.js (prebuilt from ai-chat/, ~770 KB, ~195 KB gzipped), loaded only when this page opens.
+PAGES.ai = { filters: ['channel', 'type', 'product'], render() {
+  return `<div class="page-h"><div><h1>AI Chat</h1><p>Ask a question. The answer uses the numbers for ${fmtR(R())} and comes back as cards and charts.</p></div>
+    <span class="owner">Asking sends this period's summary numbers to an AI model (via OpenUI). Nothing is sent until you ask.</span></div><div id="ai-chat"></div>`;
+} };
+function loadChat() {
+  if (window.OYDChat) return OYDChat.mount(document.getElementById('ai-chat'));
+  if (document.getElementById('ai-js')) return;  // still loading: it mounts itself
+  const s = document.createElement('script'); s.id = 'ai-js'; s.src = 'ai-chat.js'; document.body.appendChild(s);
+}
+/** What the AI sees: this period's numbers (same functions as the pages), rounded, as JSON. */
+function aiContext() {
+  const r = R(), p = prevRange(), cov = coverage(r);
+  const pick = m => m && { revenue: m.rev, new_customer_revenue: m.newRev, renewal_revenue: m.renRev, orders: m.n, new_customers: m.newN,
+    marketing_cost: m.cost.total, ad_cost: m.cost.ads, creator_cost: m.cost.cr, tools_email_cost: m.cost.tools,
+    contribution_after_marketing: m.contrib, blended_mer: m.mer, cost_per_new_customer: m.ncac, avg_order_value: m.aov,
+    leads: m.leads, lead_gen_cost_per_lead: m.cpl, qualified_lead_share: m.qual, share_of_new_orders_with_a_source: m.attributed };
+  const platforms = PAID.map(pl => { const s = camp(pl, null, r);
+    return { platform: CH[pl][0], cost: s.cost, clicks: s.clicks, leads: s.leads, sales: s.sales, matched_revenue: s.rev,
+      roas_matched_floor: s.floor, roas_estimate: div(s.floor, cov), roas_platform_ceiling: s.ceiling, roas_target: TG['roas_' + pl] }; });
+  const campaigns = CAMPS.map(([pl, c]) => { const s = camp(pl, c, r);
+    return { platform: CH[pl][0], campaign: c, cost: s.cost, clicks: s.clicks, leads: s.leads, sales: s.sales, matched_revenue: s.rev, roas_matched_floor: s.floor }; })
+    .filter(x => x.cost > 0);
+  const nw = rows('orders', r, ordF).filter(x => !x.ren), byCh = groupBy(nw, x => x.ch);
+  const ads = rows('ads', r, x => S.channel === 'all' || x.platform === S.channel);
+  return JSON.stringify({
+    period: fmtR(r), compared_with: p ? fmtR(p) : null, currency: 'EUR',
+    filters: { channel: S.channel, customer_type: S.type, product: S.product }, targets: TG,
+    current: pick(M(r)), previous: pick(p && M(p)), platforms, campaigns,
+    new_orders_by_channel: CH_ORDER.filter(k => byCh[k]).map(k => ({ channel: CH[k][0], orders: sum(byCh[k], 'n'), revenue: sum(byCh[k], 'rev') })),
+    trend: { grain: S.grain, labels: buckets(r), revenue: byBucket(rows('orders', r, ordF), x => x.rev, r), ad_cost: byBucket(ads, x => x.cost, r), new_customers: byBucket(nw, x => x.n, r) },
+    brief_actions: insights(r).map(i => ({ area: i.tag, finding: i.title, why: i.why, action: i.action, impact: i.impactLbl, owner: i.owner })),
+  }, (k, v) => typeof v === 'number' ? +v.toFixed(2) : v);
+}
 function render() {
   const rt = PAGES[route()] && !LOCKED.has(route()) ? route() : 'brief';
   if (rt !== lastRoute) { S.campaign = 'all'; lastRoute = rt; }
@@ -1476,6 +1513,7 @@ function render() {
   document.getElementById('filters').style.display = PAGES[rt].noFilters ? 'none' : '';
   document.getElementById('page').innerHTML = PAGES[rt].render();
   flush();
+  if (rt === 'ai') loadChat();
 }
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 document.getElementById('login').addEventListener('click', () => {  // demo: no accounts, data stays in this file

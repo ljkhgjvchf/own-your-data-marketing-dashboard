@@ -34,6 +34,7 @@ To rebuild the sandbox data: `python -m venv .venv && .venv/bin/pip install -r r
 | Page | Answers |
 |---|---|
 | **Brief** | North star (contribution after all marketing cost), 6 KPIs vs target, up to 4 action cards with a completed tick, data health |
+| **AI Chat** | Ask a question ("what should I do this week?", "is Meta or Google doing better?"). The answer comes back as this dashboard's own KPI cards, charts and tables, built from the numbers for the period and filters you set, then 2-3 follow-up questions to tap |
 | **Acquisition · Overview** | New vs renewal revenue (click a bar for the sales), lead generation, CPL vs qualified-lead share, every funnel in one table, lead cohorts, top products |
 | **Google Ads / Meta Ads** | Per campaign: the attribution rules, spend → revenue → ROAS, impressions → clicks → leads → sales, lead-dated vs sale-dated revenue, qualified split. Meta adds sales, hook rate and fatigue per creative |
 | **Creators** | One creator sheet, five deal types. Overview: cost, matched revenue, ROAS, coupon-only sales, action cards, leaderboard. **Paid influencers:** posts with invoice / payment status, organic and paid CPM, leads, sales and ROAS per post, quotations with expected ROAS. **Affiliates:** 20% commission, owed vs paid, payouts, EPC. **UGC:** each asset joined to its Meta ad (hook rate, ROAS, fatigue). **Ambassadors:** posts agreed vs delivered, renewals from their buyers. **Partnerships:** pipeline board + results. **Content calendar:** month grid or list, posted vs planned, paid tick |
@@ -59,16 +60,22 @@ Filters: period (7 days → 12 months, the Brief becomes a weekly / monthly / qu
 seed.py          sandbox data → data/marketing.duckdb
 export.py        DuckDB → web/data.js
 web/             index.html · app.js · style.css · vendor/echarts (Apache-2.0)
+web/ai-chat.js   the AI Chat page, prebuilt (loads only on #/ai)
+ai-chat/         its source: OpenUI components that draw with app.js helpers. npm install && npm run build
 test_metrics.py  python test_metrics.py
 docs/ANALYSIS.md why the dashboard is organised this way
 ```
+
+## AI Chat: what it sends
+
+AI Chat is the one feature that talks to a server. When you ask a question, the page sends your question and a summary of this period's numbers (about 6 KB: totals, platforms, campaigns, the trend, the Brief's actions; never raw orders, leads or emails) to a small API route on convertleads.xyz. That route holds the [OpenUI](https://www.openui.com) key and asks a model through OpenUI Gateway, which streams the answer back as OpenUI Lang. `ai-chat/src/library.jsx` draws it with app.js's own `kpi()`, `xy()`, `card()` and `table()`. Nothing is sent until you ask. The route's code is in [template-dashboard](https://github.com/ljkhgjvchf/template-dashboard) (`src/app/api/ask-oyd/route.ts`).
 
 ## Run-Without-Me Test
 
 | | |
 |---|---|
 | Runs without me | ✅ open one HTML file |
-| Data leaves your machine | ❌ never. No CDN, no tracking, no account |
+| Data leaves your machine | ❌ never, except when you use AI Chat. No CDN, no tracking, no account |
 | Licence | MIT (ECharts: Apache-2.0) |
 
 Built by [Nicola Da Dalto](https://www.linkedin.com/in/nicoladadalto), AI marketing that works inside EU rules.

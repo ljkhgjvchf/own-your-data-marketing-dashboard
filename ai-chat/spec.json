@@ -1,0 +1,369 @@
+{
+  "root": "Answer",
+  "components": {
+    "Answer": {
+      "signature": "Answer(blocks: (Insight | KpiRow | Grid | ChartCard | TableCard | FollowUps)[])",
+      "description": "The root of every answer: blocks stacked top to bottom."
+    },
+    "Insight": {
+      "signature": "Insight(title: string, text: string, tone?: \"good\" | \"bad\" | \"neutral\")",
+      "description": "The answer in 1-2 short sentences with the numbers that matter. tone: good | bad | neutral."
+    },
+    "KpiRow": {
+      "signature": "KpiRow(items: Kpi[])",
+      "description": "2 to 4 Kpi cards side by side. Put it right after the Insight when the answer has headline numbers."
+    },
+    "Kpi": {
+      "signature": "Kpi(label: string, value: number, format: \"eur\" | \"num\" | \"pct\" | \"x\", previous?: number, target?: number, better?: \"up\" | \"down\", note?: string)",
+      "description": "One headline number with its change vs the previous period (pass previous) and its target status (pass target). better: up if higher is good, down for costs."
+    },
+    "Grid": {
+      "signature": "Grid(children: (ChartCard | TableCard | Insight)[])",
+      "description": "Puts 2 cards side by side on wide screens."
+    },
+    "ChartCard": {
+      "signature": "ChartCard(title: string, labels: string[], series: Series[], format: \"eur\" | \"num\" | \"pct\" | \"x\", stacked?: boolean, note?: string)",
+      "description": "Bar and/or line chart in a card. Categories (campaigns, channels) or time (the trend labels). stacked adds bars on top of each other. All series share one format."
+    },
+    "Series": {
+      "signature": "Series(name: string, values: number[], kind?: \"bar\" | \"line\")",
+      "description": "One series in a ChartCard: values in the same order as the labels. kind: bar (default) or line. Name channels exactly like the data (\"Meta Ads\", \"Google Ads\") to keep their colours."
+    },
+    "TableCard": {
+      "signature": "TableCard(title: string, columns: string[], formats: \"text\" | \"eur\" | \"num\" | \"pct\" | \"x\"[], rows: (string | number)[][], note?: string)",
+      "description": "A table in a card, for 3+ items with 2+ numbers each (campaigns with cost, sales, ROAS). formats has one entry per column: text for names, else eur | num | pct | x."
+    },
+    "FollowUps": {
+      "signature": "FollowUps(questions: string[])",
+      "description": "2 or 3 next questions the user can tap. Always end the answer with it."
+    }
+  },
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "Answer": {
+        "$ref": "#/$defs/Answer"
+      },
+      "Insight": {
+        "$ref": "#/$defs/Insight"
+      },
+      "KpiRow": {
+        "$ref": "#/$defs/KpiRow"
+      },
+      "Kpi": {
+        "$ref": "#/$defs/Kpi"
+      },
+      "Grid": {
+        "$ref": "#/$defs/Grid"
+      },
+      "ChartCard": {
+        "$ref": "#/$defs/ChartCard"
+      },
+      "Series": {
+        "$ref": "#/$defs/Series"
+      },
+      "TableCard": {
+        "$ref": "#/$defs/TableCard"
+      },
+      "FollowUps": {
+        "$ref": "#/$defs/FollowUps"
+      }
+    },
+    "required": [
+      "Answer",
+      "Insight",
+      "KpiRow",
+      "Kpi",
+      "Grid",
+      "ChartCard",
+      "Series",
+      "TableCard",
+      "FollowUps"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+      "Answer": {
+        "type": "object",
+        "properties": {
+          "blocks": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Insight"
+                },
+                {
+                  "$ref": "#/$defs/KpiRow"
+                },
+                {
+                  "$ref": "#/$defs/Grid"
+                },
+                {
+                  "$ref": "#/$defs/ChartCard"
+                },
+                {
+                  "$ref": "#/$defs/TableCard"
+                },
+                {
+                  "$ref": "#/$defs/FollowUps"
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "blocks"
+        ],
+        "additionalProperties": false,
+        "description": "The root of every answer: blocks stacked top to bottom."
+      },
+      "Insight": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "good",
+              "bad",
+              "neutral"
+            ]
+          }
+        },
+        "required": [
+          "title",
+          "text"
+        ],
+        "additionalProperties": false,
+        "description": "The answer in 1-2 short sentences with the numbers that matter. tone: good | bad | neutral."
+      },
+      "KpiRow": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Kpi"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "description": "2 to 4 Kpi cards side by side. Put it right after the Insight when the answer has headline numbers."
+      },
+      "Kpi": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "eur",
+              "num",
+              "pct",
+              "x"
+            ]
+          },
+          "previous": {
+            "type": "number"
+          },
+          "target": {
+            "type": "number"
+          },
+          "better": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down"
+            ]
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value",
+          "format"
+        ],
+        "additionalProperties": false,
+        "description": "One headline number with its change vs the previous period (pass previous) and its target status (pass target). better: up if higher is good, down for costs."
+      },
+      "Grid": {
+        "type": "object",
+        "properties": {
+          "children": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ChartCard"
+                },
+                {
+                  "$ref": "#/$defs/TableCard"
+                },
+                {
+                  "$ref": "#/$defs/Insight"
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "children"
+        ],
+        "additionalProperties": false,
+        "description": "Puts 2 cards side by side on wide screens."
+      },
+      "ChartCard": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Series"
+            }
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "eur",
+              "num",
+              "pct",
+              "x"
+            ]
+          },
+          "stacked": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "labels",
+          "series",
+          "format"
+        ],
+        "additionalProperties": false,
+        "description": "Bar and/or line chart in a card. Categories (campaigns, channels) or time (the trend labels). stacked adds bars on top of each other. All series share one format."
+      },
+      "Series": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "bar",
+              "line"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "values"
+        ],
+        "additionalProperties": false,
+        "description": "One series in a ChartCard: values in the same order as the labels. kind: bar (default) or line. Name channels exactly like the data (\"Meta Ads\", \"Google Ads\") to keep their colours."
+      },
+      "TableCard": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "text",
+                "eur",
+                "num",
+                "pct",
+                "x"
+              ]
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              }
+            }
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "columns",
+          "formats",
+          "rows"
+        ],
+        "additionalProperties": false,
+        "description": "A table in a card, for 3+ items with 2+ numbers each (campaigns with cost, sales, ROAS). formats has one entry per column: text for names, else eur | num | pct | x."
+      },
+      "FollowUps": {
+        "type": "object",
+        "properties": {
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "questions"
+        ],
+        "additionalProperties": false,
+        "description": "2 or 3 next questions the user can tap. Always end the answer with it."
+      }
+    }
+  }
+}

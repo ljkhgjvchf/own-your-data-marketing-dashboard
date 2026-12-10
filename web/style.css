@@ -273,3 +273,21 @@ td.l{white-space:normal;min-width:120px}
 .hdl .av i{position:absolute;right:-6px;bottom:-5px;width:16px;height:16px;border-radius:50%;background:#fff;display:grid;place-items:center;box-shadow:0 0 0 1px var(--border)}
 .hdl .av i .pi{vertical-align:0}
 .owner.sub2{padding-left:38px}
+
+/* AI Chat (#/ai): the answers reuse .card, .kpi, .grid and .ic-card */
+.ai{display:flex;flex-direction:column;gap:16px;padding-bottom:96px}
+.ai-answer{display:flex;flex-direction:column;gap:16px}
+.ai-start .sub{margin-top:4px}
+.ai-starters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}
+.ai-starters button,.ai-follow button{font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--tile);border:1px solid var(--border);border-radius:10px;padding:10px 12px;text-align:left;cursor:pointer}
+.ai-starters button:hover,.ai-follow button:hover{border-color:var(--accent)}
+.ai-follow{display:flex;flex-wrap:wrap;gap:8px}
+.ai-follow button{border-radius:999px;padding:7px 12px}
+.ai-q{align-self:flex-end;max-width:80%;background:var(--accent-soft);border-radius:14px;padding:8px 14px;font-weight:500}
+.ai-wait{color:var(--muted);font-size:13px}
+.ai-err{background:var(--bad-bg,#fde4e4);color:var(--bad-text,#b42318);border-radius:10px;padding:10px 14px}
+.ai-bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:min(680px,calc(100% - 32px));display:flex;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--border);border-radius:999px;padding:6px 6px 6px 18px;box-shadow:0 6px 24px #0000001a;z-index:20}
+.ai-bar input{flex:1;min-width:0;border:0;outline:0;font:inherit;background:transparent;color:var(--text)}
+.ai-bar button{width:36px;height:36px;border:0;border-radius:50%;background:var(--accent);color:#fff;font-size:18px;cursor:pointer}
+.ai-bar button:disabled{opacity:.4;cursor:default}
+@media (max-width:700px){.ai-starters{grid-template-columns:1fr}}
