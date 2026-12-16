@@ -19,6 +19,8 @@ const iso = d => d.toISOString().slice(0, 10);
 const addDays = (s, n) => { const d = dt(s); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
 const nDays = (a, b) => Math.round((dt(b) - dt(a)) / 864e5) + 1;
 const fmtD = s => dt(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const shortX = v => /^\d{4}-\d\d-\d\d$/.test(v) ? dt(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })  // axis: 20 Oct, Oct 26
+  : /^\d{4}-\d\d$/.test(v) ? dt(v + '-01').toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : v;
 const fmtR = r => r ? `${fmtD(r[0])} – ${fmtD(r[1])}` : '';
 function bucket(s) {
   if (S.grain === 'day') return s;
@@ -141,7 +143,7 @@ Object.assign(ICON, {  // Lucide (ISC) for channels without a brand logo
   store: L_('<path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M2 7h20"/>'),
 });
 // creator platforms: brand-like colour + logo (svgl) or Lucide icon
-const PLAT = { instagram: ['Instagram', PAL[4], 'instagram-icon'], tiktok: ['TikTok', '#17120F', 'tiktok-icon-light'], youtube: ['YouTube', PAL[7], 'youtube'],
+const PLAT = { instagram: ['Instagram', PAL[4], 'instagram-icon'], tiktok: ['TikTok', '#18181b', 'tiktok-icon-light'], youtube: ['YouTube', PAL[7], 'youtube'],
   facebook: ['Facebook', PAL[0], 'facebook-icon'], newsletter: ['Newsletter', PAL[3], null, 'mail'], blog: ['Blog', PAL[2], null, 'rss'], partner: ['Partnerships', PAL[6], null, 'briefcase'] };
 const KIND_ICON = { 'Newsletter swap': 'mail', 'Brand collab': 'briefcase', 'School network': 'school', 'App cross-promo': 'phone', Community: 'users', Podcast: 'mic', Retail: 'store' };
 const platKey = c => c.type === 'partner' ? 'partner' : c.platform;
@@ -164,14 +166,18 @@ function icCard(i) {
 // ---------- components ----------
 let uid = 0, queue = [];
 const charts = [];
+const AX = { axisLabel: { fontSize: 14 }, nameTextStyle: { fontSize: 14 } };
+echarts.registerTheme('oyd', { textStyle: { fontFamily: 'Inter', fontSize: 14 }, legend: { itemGap: 20 }, categoryAxis: AX, valueAxis: AX, timeAxis: AX, logAxis: AX });  // readable default for axes, legends, labels
 function chart(opt, h = 260, onClick) { const id = 'c' + (++uid); queue.push([id, opt, onClick]); return `<div class="chart" id="${id}" style="height:${h}px"></div>`; }
 function flush() {
   charts.splice(0).forEach(c => c.dispose());
   for (const [id, opt, cb] of queue.splice(0)) {
     const el = document.getElementById(id); if (!el) continue;
-    const c = echarts.init(el, null, { renderer: 'svg' }); c.setOption(opt); if (cb) c.on('click', cb); charts.push(c);
+    const c = echarts.init(el, 'oyd', { renderer: 'svg' }); c.setOption(opt); if (cb) c.on('click', cb); charts.push(c);
   }
   document.querySelectorAll('.tbl').forEach(paginate);
+  // a table wider than its card tightens its cells (then its text) before it would hide columns
+  document.querySelectorAll('.tw').forEach(w => ['dense', 'denser'].forEach(c => { if (w.scrollWidth > w.clientWidth + 1) w.classList.add(c); }));
 }
 addEventListener('resize', () => charts.forEach(c => c.resize()));
 
@@ -239,19 +245,21 @@ function openDrawer(html) { const d = document.getElementById('drawer'); d.inner
 
 // ECharts base: recessive axes, one y-axis only, legend always for 2+ series
 const yFmt = { eur: eurK, num: v => v >= 1000 ? (v / 1000).toFixed(1) + 'k' : v, pct: v => (v * 100).toFixed(0) + '%', pct1: v => (v * 100).toFixed(1) + '%', x: v => v.toFixed(1) + '×' };
+// legends are HTML under the chart: they wrap on narrow cards instead of drawing over the axis
+const lgd = items => `<div class="lg">${items.map(s => `<span>${sw(s.color)}${esc(s.name)}</span>`).join('')}</div>`;
 function xy({ x, series, y = 'num', h = 260, stack, onClick, legend = series.length > 1, tip, ymin }) {
   return chart({
-    textStyle: { fontFamily: 'Inter Tight' }, animationDuration: 300,
-    grid: { left: 6, right: 14, top: 18, bottom: legend ? 44 : 10, containLabel: true },
-    tooltip: { trigger: 'axis', backgroundColor: '#fff', borderColor: '#E4E4E4', textStyle: { color: '#17120F', fontSize: 12 },
-      axisPointer: { type: 'line', lineStyle: { color: '#c3c2b7' } }, valueFormatter: tip || ({ eur: v => eur(v), num, pct: v => pct(v), x: xx })[y] },
-    legend: legend ? { bottom: 0, icon: 'roundRect', itemWidth: 10, itemHeight: 10, textStyle: { color: '#4a4a4a' } } : { show: false },
-    xAxis: { type: 'category', data: x, axisLine: { lineStyle: { color: '#c3c2b7' } }, axisTick: { show: false }, axisLabel: { color: '#6B6B6B', hideOverlap: true } },
-    yAxis: { type: 'value', min: ymin, splitNumber: h < 170 ? 2 : 5, splitLine: { lineStyle: { color: '#ecebe6' } }, axisLabel: { color: '#6B6B6B', formatter: yFmt[y] } },
+    textStyle: { fontFamily: 'Inter' }, animationDuration: 300,
+    grid: { left: 6, right: 24, top: 18, bottom: 10, containLabel: true },
+    tooltip: { trigger: 'axis', backgroundColor: '#fff', borderColor: '#E4E4E4', textStyle: { color: '#18181b', fontSize: 14 },
+      axisPointer: { type: 'line', lineStyle: { color: '#d4d4d8' } }, valueFormatter: tip || ({ eur: v => eur(v), num, pct: v => pct(v), x: xx })[y] },
+    legend: { show: false },
+    xAxis: { type: 'category', data: x, axisLine: { lineStyle: { color: '#d4d4d8' } }, axisTick: { show: false }, axisLabel: { color: '#52525b', hideOverlap: true, formatter: shortX } },
+    yAxis: { type: 'value', min: ymin, splitNumber: h < 170 ? 2 : 5, splitLine: { lineStyle: { color: '#ececef' } }, axisLabel: { color: '#52525b', formatter: yFmt[y] } },
     series: series.map(s => s.type === 'line'
       ? { showSymbol: false, smooth: .25, symbolSize: 8, lineStyle: { width: 2 }, ...s, itemStyle: { color: s.color } }
       : { type: 'bar', stack, barMaxWidth: 26, ...s, itemStyle: { color: s.color, borderRadius: stack ? 0 : [4, 4, 0, 0], borderColor: V('--card'), borderWidth: stack ? 1 : 0 } }),
-  }, h, onClick);
+  }, h, onClick) + (legend ? lgd(series) : '');
 }
 const byBucket = (arr, val, r) => { const m = {}; for (const x of arr) { const k = bucket(x.d); m[k] = (m[k] || 0) + val(x); } return buckets(r).map(k => m[k] || 0); };
 
@@ -347,9 +355,9 @@ function insights(r) {
     const impact = move ? shift * (best.floor - worst.floor) / cov : shift * (1 - worst.floor / cov);
     out.push({ id: 'roas-' + pl, tag: CH[pl][0], color: CH[pl][1], impact,
       title: `${CH[pl][0]} returns ${xx(est)} per €1 spent. Target is ${xx(tg)}.`,
-      why: `${esc(worst.c)} spent ${eur(worst.cost)} at ${xx(worst.floor)} matched ROAS, the weakest campaign on ${CH[pl][0]}. Measured on leads at least 14 days old, so lead-gen campaigns get time to convert.`,
+      why: `${esc(worst.c)} spent ${eur(worst.cost)} at ${xx(worst.floor)} matched ROAS, the weakest on ${CH[pl][0]}. Leads are 14+ days old, so they had time to buy.`,
       action: move ? `Move 30% of its budget (${eur(shift)}) to ${esc(best.c)} (${xx(best.floor / cov)} estimate, above target). Re-check in 2 weeks.`
-        : `No campaign beats ${xx(tg)} right now. Cut 30% of its budget (${eur(shift)}), keep the money, and test a new offer or audience first.`,
+        : `No campaign beats ${xx(tg)}. Cut its budget 30% (${eur(shift)}). Test a new offer or audience first.`,
       impactLbl: move ? `≈ +${eur(impact)} revenue` : `≈ +${eur(impact)} contribution`, owner: 'Paid media lead · weekly' });
   }
   // creative fatigue (Meta): CTR now vs the creative's own first 14 days
@@ -365,7 +373,7 @@ function insights(r) {
     out.push({ id: 'fatigue-' + cr, tag: 'Meta creative', color: CH.meta[1], impact,
       title: `"${esc(cr)}" is wearing out: CTR ${pct(c1, 2)}, down ${pct(1 - ratio, 0)} from its first two weeks.`,
       why: `It still takes ${pct(sp / metaSpend, 0)} of Meta spend (${eur(sp)}) in this period.`,
-      action: `Brief 2 new UGC hooks on the same angle and move its budget to them when they launch.`,
+      action: `Brief 2 new UGC hooks on the same angle. Move its budget to them at launch.`,
       impactLbl: `≈ ${eur(impact)} spend at risk`, owner: 'Creative lead · weekly' });
   }
   // attribution coverage
@@ -374,18 +382,18 @@ function insights(r) {
     const byPage = groupBy(rows('leads', r), x => x.page);
     const leak = Object.entries(byPage).map(([p, a]) => [p, div(sum(a.filter(x => x.ch === ''), 'n'), sum(a, 'n')), sum(a, 'n')])
       .filter(x => x[2] > 50).sort((a, b) => b[1] - a[1])[0];
-    out.push({ id: 'attribution', tag: 'Data health', color: '#8a877f', impact: m.unkRev * .15,
+    out.push({ id: 'attribution', tag: 'Data health', color: '#71717a', impact: m.unkRev * .15,
       title: `${pct(1 - m.attributed, 0)} of new orders have no source. Target: under ${100 - TG.attributed_pct}%.`,
-      why: `${eur(m.unkRev)} of revenue can't be credited to any channel. Biggest leak: the form on ${esc(leak[0])} loses the source on ${pct(leak[1], 0)} of leads.`,
-      action: `Add hidden UTM fields to that form, tag every newsletter and creator link, and check order attribution at checkout.`,
+      why: `${eur(m.unkRev)} of revenue has no channel. Biggest leak: the form on ${esc(leak[0])} loses the source of ${pct(leak[1], 0)} of leads.`,
+      action: `Add hidden UTM fields to that form. Tag every newsletter and creator link.`,
       impactLbl: `${eur(m.unkRev)} untracked`, owner: 'Marketing ops · monthly' });
   }
   // SEO quick win
   const q = seoWins(r)[0];
   if (q && q.eur > 0) out.push({ id: 'seo-' + q.q, tag: 'SEO', color: CH.organic_search[1], impact: q.eur,
     title: `"${esc(q.q)}" ranks ${q.pos.toFixed(1)} with ${num(q.imp)} impressions.`,
-    why: `At position 3 (≈10% CTR, industry average) it would bring about ${num(q.extra)} more clicks. ${esc(q.page)} earns ${eur(q.rpc, 2)} per organic click.`,
-    action: `Refresh ${q.page === '/' ? 'the homepage' : esc(q.page)}: match the query in the title, add an FAQ block, link to it from 3 related pages.`,
+    why: `At position 3 it gets ~${num(q.extra)} more clicks. Each click earns ${eur(q.rpc, 2)}.`,
+    action: `Refresh ${q.page === '/' ? 'the homepage' : esc(q.page)}: put the query in the title, add an FAQ, link to it from 3 pages.`,
     impactLbl: `≈ +${eur(q.eur)} revenue`, owner: 'SEO / content · monthly' });
   // paid CPL
   if (m.cpl > TG.cpl) {
@@ -393,7 +401,7 @@ function insights(r) {
     out.push({ id: 'cpl', tag: 'Leads', color: PAL[6], impact: (m.cpl - TG.cpl) * m.paidLeads,
       title: `Lead-gen cost per lead is ${eur(m.cpl, 2)}. Target is ${eur(TG.cpl, 2)}.`,
       why: `${esc(lc.c)} is the most expensive at ${eur(lc.cpl, 2)} per lead, ${pct(div(lc.q, lc.leads), 0)} of them qualified.`,
-      action: `Test a shorter form and a qualifying question on its landing page before raising bids.`,
+      action: `Test a shorter form with one qualifying question. Then raise bids.`,
       impactLbl: `${eur((m.cpl - TG.cpl) * m.paidLeads)} over target`, owner: 'Paid media lead · weekly' });
   }
   return out.sort((a, b) => b.impact - a.impact).slice(0, 4).sort((a, b) => !!store.get('done:' + a.id) - !!store.get('done:' + b.id));
@@ -408,17 +416,17 @@ PAGES.brief = { filters: ['channel'], render() {
   // ROAS range chart (Google playbook: platform = ceiling, matched = floor, estimate in between)
   const cov = coverage(r), rows_ = PAID.map(pl => ({ pl, ...camp(pl, null, r) }));
   const roasChart = chart({
-    textStyle: { fontFamily: 'Inter Tight' }, grid: { left: 8, right: 24, top: 8, bottom: 44, containLabel: true },
-    tooltip: { trigger: 'item', backgroundColor: '#fff', borderColor: '#E4E4E4', textStyle: { color: '#17120F', fontSize: 12 } },
-    legend: { bottom: 0, icon: 'circle', itemWidth: 9, itemHeight: 9, textStyle: { color: '#4a4a4a' }, data: ['Matched (floor)', 'Estimate', 'Platform-reported (ceiling)', 'Target'] },
-    yAxis: { type: 'category', data: rows_.map(x => CH[x.pl][0]), axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: '#17120F', fontWeight: 500 } },
-    xAxis: { type: 'value', splitLine: { lineStyle: { color: '#ecebe6' } }, axisLabel: { color: '#6B6B6B', formatter: v => v + '×' } },
+    textStyle: { fontFamily: 'Inter' }, grid: { left: 8, right: 24, top: 8, bottom: 44, containLabel: true },
+    tooltip: { trigger: 'item', backgroundColor: '#fff', borderColor: '#E4E4E4', textStyle: { color: '#18181b', fontSize: 14 } },
+    legend: { bottom: 0, icon: 'circle', itemWidth: 11, itemHeight: 11, textStyle: { color: '#3f3f46' }, data: ['Matched (floor)', 'Estimate', 'Platform-reported (ceiling)', 'Target'] },
+    yAxis: { type: 'category', data: rows_.map(x => CH[x.pl][0]), axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: '#18181b', fontWeight: 500 } },
+    xAxis: { type: 'value', splitLine: { lineStyle: { color: '#ececef' } }, axisLabel: { color: '#52525b', formatter: v => v + '×' } },
     series: [
       { type: 'bar', stack: 'r', data: rows_.map(x => x.floor), itemStyle: { color: 'transparent' }, silent: true, barWidth: 14 },
       { type: 'bar', stack: 'r', data: rows_.map((x, i) => ({ value: x.ceiling - x.floor, itemStyle: { color: CH[x.pl][1], opacity: .22, borderRadius: 7 } })), silent: true },
-      { name: 'Matched (floor)', type: 'scatter', symbolSize: 12, itemStyle: { color: '#4a4a4a' }, data: rows_.map((x, i) => [x.floor, i]), tooltip: { valueFormatter: xx, formatter: q => `Matched to real sales: <b>${xx(q.value[0])}</b>` } },
+      { name: 'Matched (floor)', type: 'scatter', symbolSize: 12, itemStyle: { color: '#3f3f46' }, data: rows_.map((x, i) => [x.floor, i]), tooltip: { valueFormatter: xx, formatter: q => `Matched to real sales: <b>${xx(q.value[0])}</b>` } },
       { name: 'Estimate', type: 'scatter', symbol: 'diamond', symbolSize: 18, itemStyle: { color: V('--accent'), borderColor: V('--card'), borderWidth: 2 }, data: rows_.map((x, i) => [x.floor / cov, i]), tooltip: { formatter: q => `Estimate (unattributed orders split like known ones): <b>${xx(q.value[0])}</b>` } },
-      { name: 'Platform-reported (ceiling)', type: 'scatter', symbolSize: 12, itemStyle: { color: '#fff', borderColor: '#4a4a4a', borderWidth: 2 }, data: rows_.map((x, i) => [x.ceiling, i]), tooltip: { formatter: q => `What the platform claims: <b>${xx(q.value[0])}</b>` } },
+      { name: 'Platform-reported (ceiling)', type: 'scatter', symbolSize: 12, itemStyle: { color: '#fff', borderColor: '#3f3f46', borderWidth: 2 }, data: rows_.map((x, i) => [x.ceiling, i]), tooltip: { formatter: q => `What the platform claims: <b>${xx(q.value[0])}</b>` } },
       { name: 'Target', type: 'scatter', symbol: 'rect', symbolSize: [3, 26], itemStyle: { color: V('--bad') }, data: rows_.map((x, i) => [TG['roas_' + x.pl], i]), tooltip: { formatter: q => `Target: <b>${xx(q.value[0])}</b>` } },
     ] }, 190);
   const hl = (b, s) => `<div class="h"><div><b>${b}</b><br><span>${s}</span></div></div>`;
@@ -431,7 +439,7 @@ PAGES.brief = { filters: ['channel'], render() {
     <div class="hero"><div class="hl">North star · contribution after marketing</div><div class="big">${eur(m.contrib)}</div>
       <div class="row" style="display:flex;gap:8px">${deltaHtml(m.contrib, pm?.contrib)}</div>
       <div class="hs">Revenue ${eur(m.rev)} − marketing ${eur(m.cost.total)} (ads ${eur(m.cost.ads)} · creators ${eur(m.cost.cr)} · tools ${eur(m.cost.tools)}). Before product costs.</div></div>
-    ${card('ROAS per platform: ceiling, estimate, floor', roasChart, 'Platform numbers are the upper bound, orders matched to the platform are the lower bound (Google Modern Measurement Playbook). Decide on the orange estimate.')}
+    ${card('ROAS per platform: ceiling, estimate, floor', roasChart, 'Ring = what the platform claims. Dot = sales we matched. Decide on the orange estimate.')}
   </div>
   <div class="grid g6" style="margin-top:14px">
     ${kpi({ ic: 'euro', lbl: 'Revenue', cur: m.rev, prev: pm?.rev, fmt: eur, sp: sp(x => x.rev) })}
@@ -461,7 +469,7 @@ PAGES['acq/overview'] = { filters: ['channel', 'type', 'product'], render() {
   const onBar = e => {
     const b = B[e.dataIndex], inB = o.filter(x => bucket(x.d) === b);
     const g = Object.values(groupBy(inB, x => x.prod + '|' + x.ch + '|' + x.camp + '|' + x.ren)).map(a => ({ prod: a[0].prod, ch: a[0].ch, camp: a[0].camp, ren: a[0].ren, n: sum(a, 'n'), rev: sum(a, 'rev') })).sort((a, b) => b.rev - a.rev);
-    openDrawer(`<h3 style="font-size:20px">Sales on ${b}</h3><p class="sub">${num(sum(inB, 'n'))} sales · ${eur(sum(inB, 'rev'), 2)}</p>` +
+    openDrawer(`<h3 style="font-size:var(--t-h3)">Sales on ${b}</h3><p class="sub">${num(sum(inB, 'n'))} sales · ${eur(sum(inB, 'rev'), 2)}</p>` +
       table([{ k: 'prod', l: 'Product' }, { k: 'ch', l: 'Source', f: v => chName(v) }, { k: 'camp', l: 'Campaign', f: v => esc(v || '–') }, { k: 'ren', l: 'Type', f: v => v ? 'Renewal' : 'New' }, { k: 'n', l: 'Sales', f: num }, { k: 'rev', l: 'Revenue', f: v => eur(v, 2) }], g));
   };
   // lead gen
@@ -522,8 +530,8 @@ PAGES['acq/overview'] = { filters: ['channel', 'type', 'product'], render() {
   </div>
   <div class="grid g3" style="margin-top:14px">
     ${card('Paid clicks by campaign', xy({ x: B, stack: 'c', h: 240, series: CAMPS.map(([pl, c]) => ({ name: c, data: byBucket(adsR.filter(x => x.campaign === c), x => x.clicks, r), color: campColor(c) })) }))}
-    ${card('Cost per lead (lead-gen campaigns)', xy({ x: B, y: 'eur', h: 240, series: [{ name: 'Cost per lead', type: 'line', data: cplB.map((v, i) => div(v, leadB[i])), color: PAL[7], markLine: { silent: true, symbol: 'none', lineStyle: { color: V('--bad'), type: 'dashed' }, label: { formatter: `target ${eur(TG.cpl)}`, position: 'insideEndTop', color: '#b42424' }, data: [{ yAxis: TG.cpl }] } }], tip: v => eur(v, 2) }))}
-    ${card('Share of qualified leads (all leads)', xy({ x: B, y: 'pct', h: 240, series: [{ name: 'Qualified share', type: 'line', data: qB.map((v, i) => div(v, allB[i])), color: PAL[6] }] }), 'Qualified = answered the form as the target customer. Watch it next to cost per lead: cheap leads that never qualify are not cheap.')}
+    ${card('Cost per lead (lead-gen campaigns)', xy({ x: B, y: 'eur', h: 240, series: [{ name: 'Cost per lead', type: 'line', data: cplB.map((v, i) => div(v, leadB[i])), color: PAL[7], markLine: { silent: true, symbol: 'none', lineStyle: { color: V('--bad'), type: 'dashed' }, label: { formatter: `target ${eur(TG.cpl)}`, position: 'insideEndTop', color: '#c10007' }, data: [{ yAxis: TG.cpl }] } }], tip: v => eur(v, 2) }))}
+    ${card('Share of qualified leads (all leads)', xy({ x: B, y: 'pct', h: 240, series: [{ name: 'Qualified share', type: 'line', data: qB.map((v, i) => div(v, allB[i])), color: PAL[6] }] }), 'Qualified = fits the target customer. Cheap leads that never qualify are not cheap.')}
   </div>
   <div class="sec">By funnel</div>
   ${card('Spend → sessions → leads → sales, per campaign and channel', table([
@@ -532,14 +540,14 @@ PAGES['acq/overview'] = { filters: ['channel', 'type', 'product'], render() {
     { k: 'q', l: 'Qualified', f: v => pct(v, 0) }, { k: 'chk', l: 'Checkouts', f: num }, { k: 'n', l: 'Sales', f: num },
     { k: 'rev', l: 'Revenue', f: v => eur(v), bar: maxRev }, { k: 'cac', l: 'CAC', f: v => eur(v, 2) },
     { k: 'roas', l: 'ROAS (matched)', f: xx, cls: x => x.roas == null || !x.tgt ? '' : x.roas >= x.tgt ? 'good' : 'bad' }], fun),
-    'Sales are new orders, dated by purchase. A lead that buys later keeps the source of the lead (matched by email). Green / red = against target (CPL only on lead-gen campaigns). Unattributed = no source on the lead or the order.')}
+    'Sales = new orders, by purchase date. A lead that buys later keeps its source. Green / red = vs target. Unattributed = no source.')}
   <div class="sec">Leads and the revenue they brought</div>
   ${card('Lead cohorts by sign-up date', `<div class="grid g4" style="margin-top:12px">
       ${kpi({ lbl: 'Leads (CRM)', cur: sum(LC, 'n') })}${kpi({ lbl: 'Bought', cur: sum(LC, 'conv') })}
       ${kpi({ lbl: 'Lead → sale', cur: div(sum(LC, 'conv'), sum(LC, 'n')), fmt: v => pct(v) })}${kpi({ lbl: 'Revenue brought', cur: sum(LC, 'rev'), fmt: v => eur(v, 2) })}</div>
     <div class="grid g2" style="margin-top:14px"><div><div class="mini">Leads per sign-up ${S.grain}</div>${xy({ x: B, h: 220, series: [{ name: 'Leads', data: coN, color: PAL[0] }] })}</div>
       <div><div class="mini">Revenue those leads brought</div>${xy({ x: B, y: 'eur', h: 220, series: [{ name: 'Revenue brought (€)', type: 'line', data: coRev, color: PAL[2] }] })}</div></div>`,
-    'Each lead is counted on the day it signed up, with every purchase it made afterwards (real orders, matched by email). Recent cohorts look weaker because they have not had time to buy.',
+    'Leads by sign-up day, with all they bought later. Recent leads look weaker: they had less time to buy.',
     `<select data-local="seq" style="height:34px;border:1px solid var(--border);border-radius:9px;padding:0 8px">${[['all', 'All email sequences'], ...seqs.map(s => [s, s])].map(([v, l]) => `<option value="${v}" ${S.seq === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
   <div class="sec">Top products</div>
   ${card('Ranked by revenue', table([{ k: 'prod', l: 'Product' }, { k: 'n', l: 'Sales', f: num }, { k: 'rev', l: 'Revenue', f: v => eur(v, 2), bar: prods[0]?.rev || 1 },
@@ -576,12 +584,12 @@ function platformPage(pl) {
         ${kpi({ lbl: 'Cost per lead', cur: div(s.cost, s.leads), fmt: v => eur(v, 2), better: 'down', target: fun === 'lead' ? TG.cpl : null })}
         ${kpi({ lbl: 'Cost per sale', cur: div(s.cost, s.sales), fmt: v => eur(v, 2), better: 'down' })}
         ${kpi({ lbl: 'Average ticket', cur: div(s.rev, s.sales), fmt: v => eur(v, 2) })}
-        ${kpi({ lbl: 'Leads that bought later', val: `${eur(s.leadRev)} <small style="font-size:14px;color:var(--muted)">(${num(s.conv)})</small>`, meta: 'Dated by lead sign-up' })}
-        ${kpi({ lbl: 'Direct sales, no lead', val: `${eur(s.dirRev)} <small style="font-size:14px;color:var(--muted)">(${num(s.dirN)})</small>`, meta: 'Dated by purchase' })}
+        ${kpi({ lbl: 'Leads that bought later', val: `${eur(s.leadRev)} <small style="font-size:var(--t-sm);color:var(--muted)">(${num(s.conv)})</small>`, meta: 'Dated by lead sign-up' })}
+        ${kpi({ lbl: 'Direct sales, no lead', val: `${eur(s.dirRev)} <small style="font-size:var(--t-sm);color:var(--muted)">(${num(s.dirN)})</small>`, meta: 'Dated by purchase' })}
         ${kpi({ lbl: 'Qualified leads', cur: div(s.q, s.leads), fmt: v => pct(v, 0), meta: `buy ${pct(div(s.qConv, s.q))} vs ${pct(div(s.conv - s.qConv, s.leads - s.q))} for the rest` })}
       </div>
       <div class="grid g2" style="margin-top:10px">
-        <div><div class="mini">Spend per ${S.grain}</div>${xy({ x: B, y: 'eur', h: 200, series: [{ name: 'Spend (€)', data: byBucket(a, x => x.cost, r), color: '#17120F' }] })}</div>
+        <div><div class="mini">Spend per ${S.grain}</div>${xy({ x: B, y: 'eur', h: 200, series: [{ name: 'Spend (€)', data: byBucket(a, x => x.cost, r), color: '#18181b' }] })}</div>
         <div><div class="mini">Leads and direct sales per ${S.grain}</div>${xy({ x: B, h: 200, series: [{ name: 'Leads (CRM)', type: 'line', data: byBucket(L, x => x.n, r), color: PAL[0] }, { name: 'Sales (direct)', type: 'line', data: byBucket(D.filter(x => !x.via), x => x.n, r), color: PAL[2] }] })}</div>
       </div></div>`;
   }).join('');
@@ -604,8 +612,8 @@ function platformPage(pl) {
       { k: 'ctr', l: 'CTR', f: v => pct(v, 2) }, { k: 'hook', l: 'Hook rate', f: v => pct(v, 0) }, { k: 'n', l: 'Sales', f: num }, { k: 'rev', l: 'Revenue', f: v => eur(v) },
       { k: 'roas', l: 'ROAS', f: xx, cls: x => x.roas >= TG.roas_meta ? 'good' : 'bad' }, { k: 'days', l: 'Days live', f: num },
       { k: 'ratio', l: 'Fatigue', f: v => v == null ? '–' : v < .7 ? `<span class="status no"><span class="ic">!</span>Refresh</span>` : v < .85 ? 'Watch' : `<span class="status ok"><span class="ic">✓</span>Fresh</span>` }], crL),
-      'Hook rate = 3-second video views ÷ impressions. Fatigue compares the last 14 days of CTR with the creative\'s own first 14 days (below 70% = refresh). Sales = orders tagged with the ad (utm_content), sale-dated, floor.')}
-      ${card('Weekly CTR by creative (top 5 by spend)', xy({ x: WB, y: 'pct1', h: 280, tip: v => pct(v, 2), series: ctrSeries }), 'A falling line = the audience has seen it too often. Refresh before CTR drops 30% below the creative\'s start.')}</div>`;
+      'Hook rate = 3-second views ÷ impressions. Fatigue = CTR now vs its first 14 days (under 70% = refresh). Sales = orders tagged with the ad.')}
+      ${card('Weekly CTR by creative (top 5 by spend)', xy({ x: WB, y: 'pct1', h: 280, tip: v => pct(v, 2), series: ctrSeries }), 'A falling line = people saw it too often. Refresh before CTR drops 30%.')}</div>`;
   }
   const campSel = `<select data-local="campaign" style="height:36px;border:1px solid var(--border);border-radius:9px;padding:0 10px;min-width:220px">${[['all', 'All campaigns'], ...camps.map(c => [c, c])].map(([v, l]) => `<option value="${esc(v)}" ${S.campaign === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
   return `<div class="page-h"><div><h1 class="with-logo">${logo(pl, 26)}${name}</h1><p>${fmtR(r)}${p ? ` · vs ${fmtR(p)}` : ''}</p></div>${campSel}</div>
@@ -623,10 +631,10 @@ function platformPage(pl) {
   </div>
   <div class="sec">Campaigns</div>${cards}${extra}
   <div class="sec">Funnel & landing pages</div>
-  <div class="grid g3">${card('Funnel (platform-reported)', chart({ textStyle: { fontFamily: 'Inter Tight' }, tooltip: { trigger: 'item', valueFormatter: num },
-      series: [{ type: 'funnel', left: 10, right: 10, top: 10, bottom: 10, minSize: '4%', gap: 3, label: { color: '#17120F', formatter: q => `${q.name}  ${num(q.value)}` },
+  <div class="grid g3">${card('Funnel (platform-reported)', chart({ textStyle: { fontFamily: 'Inter' }, tooltip: { trigger: 'item', valueFormatter: num },
+      series: [{ type: 'funnel', left: 10, right: 120, top: 10, bottom: 10, minSize: '4%', gap: 3, label: { position: 'right', color: '#18181b', lineHeight: 18, formatter: q => `${q.name}\n{b|${num(q.value)}}`, rich: { b: { fontWeight: 600, fontSize: 15 } } },
         data: [{ name: 'Impressions', value: t.imp, itemStyle: { color: PAL[0] } }, { name: 'Clicks', value: t.clicks, itemStyle: { color: PAL[6] } }, { name: 'Conversions', value: t.pconv, itemStyle: { color: PAL[1] } }] }] }, 240),
-      `"Conversions" here is ${name}'s own count, not checked against real sales. The cards above use the CRM and the shop.`)}
+      `These are ${name}'s own conversions, not real sales. The cards above use real sales.`)}
     <div class="span2">${card('Landing pages used', table([{ k: 'page', l: 'Landing page' }, { k: 'c', l: 'Campaign', f: v => esc(v) }, { k: 'cost', l: 'Spend', f: v => eur(v) }, { k: 'imp', l: 'Impr.', f: num },
       { k: 'clicks', l: 'Clicks', f: num }, { k: 'pconv', l: 'Platform conv.', f: num }, { k: 'leads', l: 'CRM leads', f: num }, { k: 'sales', l: 'Sales', f: num }], lpRows))}</div></div>`;
 }
@@ -691,17 +699,17 @@ PAGES['acq/seo'] = { filters: [], render() {
   const lhM = [...new Set(T.lh.map(x => x.m))].sort(), latest = lhM[lhM.length - 1];
   const L = dev => T.lh.find(x => x.m === latest && x.page === S.lhPage && x.dev === dev);
   const mob = L('mobile'), desk = L('desktop'), cats = [['perf', 'Performance'], ['a11y', 'Accessibility'], ['bp', 'Best practices'], ['seo', 'SEO'], ['agentic', 'Agentic browsing']];
-  const radar = chart({ textStyle: { fontFamily: 'Inter Tight' }, tooltip: { trigger: 'item', backgroundColor: '#fff', borderColor: '#E4E4E4', textStyle: { color: '#17120F', fontSize: 12 } },
-    legend: { bottom: 0, icon: 'roundRect', itemWidth: 10, itemHeight: 10, textStyle: { color: '#4a4a4a' } },
-    radar: { indicator: cats.map(([, n]) => ({ name: n, max: 100 })), radius: '64%', center: ['50%', '46%'], splitNumber: 4,
-      axisName: { color: '#4a4a4a', fontWeight: 500 }, splitLine: { lineStyle: { color: '#ecebe6' } }, splitArea: { areaStyle: { color: ['#fff', '#faf9f7'] } }, axisLine: { lineStyle: { color: '#e1e0d9' } } },
+  const radar = chart({ textStyle: { fontFamily: 'Inter' }, tooltip: { trigger: 'item', backgroundColor: '#fff', borderColor: '#E4E4E4', textStyle: { color: '#18181b', fontSize: 14 } },
+    legend: { bottom: 0, icon: 'roundRect', itemWidth: 12, itemHeight: 12, textStyle: { color: '#3f3f46' } },
+    radar: { indicator: cats.map(([, n]) => ({ name: n, max: 100 })), radius: '50%', center: ['50%', '46%'], splitNumber: 4,
+      axisName: { color: '#3f3f46', fontWeight: 500, formatter: n => n.replace(' ', '\n') }, splitLine: { lineStyle: { color: '#ececef' } }, splitArea: { areaStyle: { color: ['#fff', '#fafafa'] } }, axisLine: { lineStyle: { color: '#e4e4e7' } } },
     series: [{ type: 'radar', symbolSize: 7, data: [
       { name: 'Mobile', value: cats.map(([k]) => mob[k]), lineStyle: { width: 2, color: PAL[1] }, itemStyle: { color: PAL[1] }, areaStyle: { color: PAL[1], opacity: .12 } },
       { name: 'Desktop', value: cats.map(([k]) => desk[k]), lineStyle: { width: 2, color: PAL[0] }, itemStyle: { color: PAL[0] }, areaStyle: { color: PAL[0], opacity: .1 } }] }] }, 300);
   const cwvTile = (lbl, val, unit, good, poor, fmtV) => { const st_ = val <= good ? ['ok', 'Good'] : val <= poor ? ['warn', 'Needs work'] : ['no', 'Poor'];
     return `<div class="card kpi"><div class="lbl">${lbl} · mobile p75</div><div class="val">${fmtV(val)}${unit}</div><div class="row"><span class="status ${st_[0]}"><span class="ic">${st_[0] === 'ok' ? '✓' : '!'}</span>${st_[1]}</span></div><div class="meta">Good ≤ ${fmtV(good)}${unit} · poor > ${fmtV(poor)}${unit}</div></div>`; };
   const perfTrend = xy({ x: lhM, h: 220, series: [{ name: 'Mobile', type: 'line', showSymbol: true, data: lhM.map(m => T.lh.find(x => x.m === m && x.page === S.lhPage && x.dev === 'mobile').perf), color: PAL[1] },
-    { name: 'Desktop', type: 'line', showSymbol: true, data: lhM.map(m => T.lh.find(x => x.m === m && x.page === S.lhPage && x.dev === 'desktop').perf), color: PAL[0], markLine: { silent: true, symbol: 'none', lineStyle: { color: V('--good'), type: 'dashed' }, label: { formatter: 'good ≥ 90', position: 'insideEndTop', color: '#006300' }, data: [{ yAxis: 90 }] } }] });
+    { name: 'Desktop', type: 'line', showSymbol: true, data: lhM.map(m => T.lh.find(x => x.m === m && x.page === S.lhPage && x.dev === 'desktop').perf), color: PAL[0], markLine: { silent: true, symbol: 'none', lineStyle: { color: V('--good'), type: 'dashed' }, label: { formatter: 'good ≥ 90', position: 'insideEndTop', color: '#3c6300' }, data: [{ yAxis: 90 }] } }] });
   const pageSel = `<select data-local="lhPage" style="height:34px;border:1px solid var(--border);border-radius:9px;padding:0 10px">${lhPages.map(x => `<option ${x === S.lhPage ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
 
   return `<div class="page-h"><div><h1 class="with-logo">${logo('google_ads', 26)}SEO & GEO</h1><p>${fmtR(r)}${p ? ` · vs ${fmtR(p)}` : ''} · Search Console, AI answer engines, PageSpeed Insights</p></div><span class="owner">Owner: SEO / content · monthly</span></div>
@@ -712,13 +720,13 @@ PAGES['acq/seo'] = { filters: [], render() {
     ${kpi({ lbl: 'CTR', cur: s.ctr, prev: sp?.ctr, fmt: v => pct(v, 2) })}
     ${kpi({ lbl: 'Average position', cur: s.pos, prev: sp?.pos, better: 'down', fmt: v => v.toFixed(1) })}
     ${kpi({ lbl: 'Organic revenue', cur: orgRev, prev: orgP, fmt: eur, meta: `${eur(rpc, 2)} per organic click` })}
-    ${kpi({ lbl: 'Share of search', cur: ours[ours.length - 1], prev: ours[0], fmt: v => pct(v, 1), meta: 'Our brand searches ÷ category brand searches, latest month vs 12 months ago' })}
+    ${kpi({ lbl: 'Share of search', cur: ours[ours.length - 1], prev: ours[0], fmt: v => pct(v, 1), meta: 'Our brand searches ÷ all brand searches' })}
   </div>
   <div class="grid g2" style="margin-top:14px">
     ${card('Clicks: brand vs non-brand searches', xy({ x: B, stack: 'b', h: 260, series: [{ name: 'Non-brand', data: byBucket(g.filter(x => !x.b), x => x.clicks, r), color: PAL[2] }, { name: 'Brand', data: byBucket(g.filter(x => x.b), x => x.clicks, r), color: PAL[0] }] }),
-      `Brand searches = ${pct(s.br, 0)} of clicks. Non-brand clicks are new demand; brand clicks show that the other channels work.`)}
+      `Brand = ${pct(s.br, 0)} of clicks. Non-brand = new demand. Brand = other channels working.`)}
     ${card('Share of search, last 12 months', xy({ x: months, y: 'pct', h: 260, tip: v => pct(v, 1), series: brands.map((b, i) => ({ name: b, type: 'line', data: share(b), color: PAL[i], lineStyle: { width: b === US ? 3 : 2 } })) }),
-      'The slow brand metric short-term numbers miss (Binet & Field). Share of search tends to lead market share. Source: Google Trends / keyword volumes, monthly.')}
+      'Share of search moves before market share. Source: Google Trends, monthly.')}
   </div>
 
   <div class="sec">AI search (GEO) · ${logo('ChatGPT', 24)}${logo('Google AI Overviews', 24)}${logo('Perplexity', 24)}${logo('Gemini', 24)}${logo('Claude', 24)}</div>
@@ -734,39 +742,39 @@ PAGES['acq/seo'] = { filters: [], render() {
     ${card('Share of voice by engine (last 4 weeks)', table([{ k: 'eng', l: 'Engine', f: v => `${logo(v)}${esc(v)}` }, { k: 'mention', l: 'Mentioned', f: v => pct(v, 0) }, { k: 'cite', l: 'Cited', f: v => pct(v, 0) },
       { k: 'sov', l: 'SoV', f: v => pct(v, 0), bar: .6 }, { k: 'd', l: 'Δ 4 wk', f: v => `<span class="delta ${v >= 0 ? 'up' : 'down'}">${v >= 0 ? '▲' : '▼'} ${Math.abs(v * 100).toFixed(1)} pt</span>` },
       { k: 'comp', l: 'Leader', al: 'l', f: (v, x) => `${esc(v)} ${pct(x.compM, 0)}` }], engRows),
-      `${T.ai.filter(x => x.wk === weeks[weeks.length - 1] && x.brand === US).length / engines.length} tracked prompts asked every week on each engine. Mentioned = our brand appears in the answer; cited = the answer links to our site.`)}
+      `${T.ai.filter(x => x.wk === weeks[weeks.length - 1] && x.brand === US).length / engines.length} prompts a week per engine. Mentioned = we are in the answer. Cited = it links to us.`)}
     ${card('AI share of voice (4-week rolling)', xy({ x: weeks, y: 'pct', h: 280, tip: v => pct(v, 1), series: brands.map((b, i) => ({ name: b, type: 'line', data: sovW(b), color: PAL[i], lineStyle: { width: b === US ? 3 : 2 } })) }),
-      'Answer engines pick a few brands per answer. Moving from 3rd to 1st mention is the GEO equivalent of moving to position 1.')}
+      'AI answers name few brands. Being named first is like ranking #1.')}
   </div>
   <div class="grid g2" style="margin-top:14px">
     <div style="display:grid;gap:14px;align-content:start">${card('Prompts where a competitor wins', table([{ k: 'prompt', l: 'Prompt', f: v => esc(v) }, { k: 'us', l: 'Us', f: v => pct(v, 0) }, { k: 'comp', l: 'Leader', al: 'l', f: (v, x) => `${esc(v)} ${pct(x.compM, 0)}` },
-      { k: 'gap', l: 'Gap', f: v => `<b style="color:${v > 0 ? '#b42424' : '#006300'}">${v > 0 ? '−' : '+'}${Math.abs(v * 100).toFixed(0)} pt</b>` }, { k: 'page', l: 'Page to improve', al: 'l' }], prompts.slice(0, 7)))}
+      { k: 'gap', l: 'Gap', f: v => `<b style="color:${v > 0 ? '#c10007' : '#3c6300'}">${v > 0 ? '−' : '+'}${Math.abs(v * 100).toFixed(0)} pt</b>` }, { k: 'page', l: 'Page to improve', al: 'l' }], prompts.slice(0, 7)))}
     ${card('Pages that get the most AI referrals', table([{ k: 'page', l: 'Landing page', al: 'l' }, { k: 's', l: 'AI visits', f: num, bar: aiPages[0]?.s || 1 },
       { k: 'd', l: 'Δ vs prev', f: v => v == null ? '–' : `<span class="delta ${v >= 0 ? 'up' : 'down'}">${v >= 0 ? '▲' : '▼'} ${pct(Math.abs(v), 0)}</span>` },
       { k: 'leads', l: 'Leads', f: num }, { k: 'sales', l: 'Sales', f: num }, { k: 'rev', l: 'Revenue', f: v => eur(v) }, { k: 'rpv', l: '€ / visit', f: v => v == null ? '–' : eur(v, 2) }], aiPages),
-      'GA4 sessions from chatgpt.com, perplexity.ai, gemini.google.com, claude.ai… by landing page. The pages answer engines already link to: keep them fresh and add the prompts above to them.')}</div>
+      'Visits from ChatGPT, Perplexity, Gemini and Claude, by page. Keep these pages fresh.')}</div>
     <div class="card"><h3>GEO readiness <span class="tag">audit-seo skill · layer 2</span></h3>
       <div style="display:flex;align-items:baseline;gap:10px;margin-top:8px"><span class="score">${passN}/${geo.length}</span><span class="sub">checks passed (${pct(passN / geo.length, 0)})</span></div>
       ${table([{ k: 'id', l: '#' }, { k: 'check', l: 'Check', al: 'l', f: v => esc(v) }, { k: 'status', l: 'Status', f: v => v === 'pass' ? '<span class="status ok"><span class="ic">✓</span>Pass</span>' : '<span class="status no"><span class="ic">!</span>Fix</span>' },
         { k: 'severity', l: 'If failing', al: 'l', f: v => sevL[v] }, { k: 'page', l: 'Page', al: 'l' }], geo)}
-      <div class="note">G1–G12 = the GEO layer of the /audit-seo skill. "+1" (AI crawlers allowed in robots.txt) added here: if it fails, nothing else matters.</div></div>
+      <div class="note">G1–G12 = GEO checks from /audit-seo. "+1" = AI crawlers allowed. If it fails, nothing else matters.</div></div>
   </div>
   <div class="sec">GEO actions</div>
   <div class="ins">${geoActs.map(icCard).join('')}</div>
 
   <div class="sec">Website health · PageSpeed Insights</div>
   <div class="grid g3">
-    ${card(`Lighthouse scores, ${latest}`, radar, 'Lighthouse lab scores (0–100). Agentic browsing = how well AI agents can read and use the page (audit-seo G1). Live: PageSpeed Insights API, monthly.', pageSel)}
+    ${card(`Lighthouse scores, ${latest}`, radar, 'Lighthouse scores, 0–100. Agentic browsing = how well AI agents can use the page.', pageSel)}
     <div class="span2"><div class="card"><h3>Core Web Vitals (real users, mobile)</h3>
       <div class="cwv">${cwvTile('LCP', mob.lcp, ' s', 2.5, 4.0, v => v.toFixed(1))}${cwvTile('INP', mob.inp, ' ms', 200, 500, v => Math.round(v))}${cwvTile('CLS', mob.cls, '', .1, .25, v => v.toFixed(2))}</div>
       <div class="mini" style="margin-top:14px">Performance score, last 12 months</div>${perfTrend}
-      <div class="note">Google's thresholds for the 75th percentile of real visits. LCP = main content shows, INP = page reacts to taps, CLS = layout stays still.</div></div></div>
+      <div class="note">Real visits, 75th percentile. LCP = page shows. INP = page reacts. CLS = layout stays still.</div></div></div>
   </div>
 
   <div class="sec">Quick wins</div>
   ${card('Non-brand queries on page 1–2 (position 4–15), by revenue potential', table([{ k: 'q', l: 'Query', f: v => esc(v) }, { k: 'page', l: 'Page' }, { k: 'pos', l: 'Position', f: v => v.toFixed(1) },
     { k: 'imp', l: 'Impressions', f: num }, { k: 'ctr', l: 'CTR', f: v => pct(v, 2) }, { k: 'extra', l: 'Extra clicks at #3', f: num }, { k: 'rpc', l: '€ / click (page)', f: v => eur(v, 2) }, { k: 'eur', l: 'Potential revenue', f: v => eur(v), bar: wins[0]?.eur || 1 }], wins),
-    'Extra clicks = impressions × (10% − current CTR); 10% ≈ average CTR at position 3. Revenue = extra clicks × that page\'s own revenue per organic click (blog pages convert far less than the homepage).')}
+    'Extra clicks = impressions × (10% − CTR now). 10% is the usual CTR at position 3. Revenue = extra clicks × the page\'s revenue per click.')}
   <div class="sec">Pages</div>
   ${card('Organic landing pages', table([{ k: 'page', l: 'Page' }, { k: 'clicks', l: 'Clicks', f: num, bar: pages[0]?.clicks || 1 }, { k: 'imp', l: 'Impressions', f: num }, { k: 'ctr', l: 'CTR', f: v => pct(v, 2) },
     { k: 'pos', l: 'Position', f: v => v.toFixed(1) }, { k: 's', l: 'Sessions (GA4)', f: num }, { k: 'leads', l: 'Leads', f: num }, { k: 'n', l: 'Sales', f: num }, { k: 'rev', l: 'Revenue', f: v => eur(v) }], pages))}`;
@@ -777,7 +785,7 @@ PAGES['acq/seo'] = { filters: [], render() {
 const CR = Object.fromEntries(T.creators.map(c => [c.id, c]));
 const TYPE = { paid: ['Paid influencers', PAL[0], 'cr/paid'], affiliate: ['Affiliates', PAL[1], 'cr/affiliates'], ugc: ['UGC', PAL[2], 'cr/ugc'],
   ambassador: ['Ambassadors', PAL[3], 'cr/ambassadors'], partner: ['Partnerships', PAL[4], 'cr/partners'] };
-const typeTag = t => `<span class="tag" style="background:color-mix(in srgb, ${TYPE[t][1]} 14%, #fff);color:#17120F">${TYPE[t][0]}</span>`;
+const typeTag = t => `<span class="tag" style="background:color-mix(in srgb, ${TYPE[t][1]} 14%, #fff);color:#18181b">${TYPE[t][0]}</span>`;
 const AV_TINT = ['#FFE3D6', '#DCE9FA', '#D8F2E6', '#FBEFD0', '#F9DDE8', '#E6E1FA'];
 function avatar(h, plat, img) {
   const ini = h.replace(/^@/, '').split(/[._]/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
@@ -813,13 +821,13 @@ function creatorInsights(r, A) {
   const bad = paid.filter(o => posts(o.id) >= 2 && o.roas < 1).sort((a, b) => a.contrib - b.contrib)[0];
   if (bad) out.push({ id: 'cr-stop-' + bad.id, tag: 'Paid influencer', color: TYPE.paid[1], impact: -bad.contrib,
     title: `Stop rebooking ${esc(bad.c.handle)}: ${posts(bad.id)} posts returned ${xx(bad.roas)}.`,
-    why: `${eur(bad.cost)} paid in fees and boosts, ${eur(bad.rev)} matched revenue so far (${num(bad.sales)} sales, ${num(bad.cpOnly)} found only by coupon).`,
+    why: `${eur(bad.cost)} paid. ${eur(bad.rev)} revenue so far (${num(bad.sales)} sales, ${num(bad.cpOnly)} by coupon only).`,
     action: `Offer affiliate-only terms (20% commission, no fee) or end the collaboration.`, impactLbl: `${eur(-bad.contrib)} lost so far`, owner: 'Influencer manager · monthly' });
   const best = paid.filter(o => posts(o.id) >= 1 && o.roas >= 1.5).sort((a, b) => b.contrib - a.contrib)[0];
   if (best) out.push({ id: 'cr-rebook-' + best.id, tag: 'Paid influencer', color: TYPE.paid[1], impact: best.contrib,
     title: `Rebook ${esc(best.c.handle)}: ${xx(best.roas)} on ${posts(best.id)} post${posts(best.id) > 1 ? 's' : ''}.`,
     why: `${eur(best.rev)} matched revenue for ${eur(best.cost)}. Followers: ${num(best.c.followers)}.`,
-    action: `Propose an ambassador deal: 2 posts a month, small retainer + 10% commission, so the best creator stays.`, impactLbl: `+${eur(best.contrib)} so far`, owner: 'Influencer manager · monthly' });
+    action: `Offer an ambassador deal: 2 posts a month, small fee + 10% commission.`, impactLbl: `+${eur(best.contrib)} so far`, owner: 'Influencer manager · monthly' });
   for (const o of Object.values(A).filter(o => o.c.type === 'ambassador')) {
     const agreed = o.c.pm * Math.max(1, Math.round(nDays(...r) / 30));
     const done = contentIn(r, x => x.cid === o.id && x.status === 'posted').length;
@@ -833,18 +841,18 @@ function creatorInsights(r, A) {
   const nextPay = dt(MAX.slice(0, 8) + '10'); nextPay.setUTCMonth(nextPay.getUTCMonth() + 1);
   if (owed) out.push({ id: 'cr-payout-' + monthOf(MAX), tag: 'Affiliates', color: TYPE.affiliate[1], impact: owed * .5,
     title: `${eur(owed)} commission builds up this month for ${new Set(T.costs.filter(x => CR[x.cid]?.type === 'affiliate' && monthOf(x.d) === monthOf(MAX)).map(x => x.cid)).size} affiliates.`,
-    why: `Last month (${lastM}) was paid on the 10th. Late payouts are the #1 reason affiliates stop promoting.`,
+    why: `Last month (${lastM}) was paid on the 10th. Late pay is why affiliates quit.`,
     action: `Approve the payout file on ${fmtD(iso(nextPay))}. Check refunds first.`, impactLbl: `${eur(owed)} due`, owner: 'Finance + marketing ops · monthly' });
   const T_ = sumStats(Object.values(A));
-  if (T_.cpOnly) out.push({ id: 'cr-coupon', tag: 'Tracking', color: '#8a877f', impact: T_.cpOnlyRev * .3,
+  if (T_.cpOnly) out.push({ id: 'cr-coupon', tag: 'Tracking', color: '#71717a', impact: T_.cpOnlyRev * .3,
     title: `${num(T_.cpOnly)} creator sales (${eur(T_.cpOnlyRev)}) had no link click, only a coupon.`,
-    why: `That is ${pct(div(T_.cpOnlyRev, T_.dirRev), 0)} of creator direct sales. Link-only tracking would miss them and make creators look worse than they are.`,
-    action: `Keep one coupon per creator, on every deal. Put the code in the first line of every brief.`, impactLbl: `${eur(T_.cpOnlyRev)} recovered`, owner: 'Marketing ops' });
+    why: `That is ${pct(div(T_.cpOnlyRev, T_.dirRev), 0)} of creator direct sales. Links alone would miss them.`,
+    action: `One coupon per creator, every deal. Put it in the brief\'s first line.`, impactLbl: `${eur(T_.cpOnlyRev)} recovered`, owner: 'Marketing ops' });
   const idle = T.ugc.filter(u => u.status === 'delivered' && !u.creative && nDays(u.d, MAX) > 3)[0];
   if (idle) out.push({ id: 'cr-ugc-' + idle.asset, tag: 'UGC', color: TYPE.ugc[1], impact: idle.cost * 3,
     title: `"${esc(idle.asset)}" was delivered ${nDays(idle.d, MAX) - 1} days ago and is not live.`,
     why: `${eur(idle.cost)} paid. UGC loses value as the trend it rides gets old.`,
-    action: `Launch it in Prospecting · Free lesson with 2 hooks; give it 7 days and €150 before judging.`, impactLbl: `${eur(idle.cost)} sitting idle`, owner: 'Creative lead · weekly' });
+    action: `Run it in Prospecting · Free lesson with 2 hooks. Judge after 7 days and €150.`, impactLbl: `${eur(idle.cost)} sitting idle`, owner: 'Creative lead · weekly' });
   return out.sort((a, b) => b.impact - a.impact).slice(0, 4).sort((a, b) => !!store.get('done:' + a.id) - !!store.get('done:' + b.id));
 }
 
@@ -859,24 +867,24 @@ function platformBlock(r, A) {
   const meta = (ig || fb) && { rev: (ig?.rev || 0) + (fb?.rev || 0), cost: (ig?.cost || 0) + (fb?.cost || 0), sales: (ig?.sales || 0) + (fb?.sales || 0) };
   const ordC = rows('orders', r, x => !x.ren && x.ch === 'creators' && CR[x.camp] && CR[x.camp].type !== 'ugc'), B = buckets(r);
   const rich = Object.fromEntries(keys.filter(k => PLAT[k][2]).map(k => [k, { height: 16, width: 16, backgroundColor: { image: `vendor/logos/${PLAT[k][2]}.svg` } }]));
-  const bars = chart({ textStyle: { fontFamily: 'Inter Tight' }, grid: { left: 6, right: 40, top: 6, bottom: 6, containLabel: true },
-    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: '#fff', borderColor: '#E4E4E4', textStyle: { color: '#17120F', fontSize: 12 },
+  const bars = chart({ textStyle: { fontFamily: 'Inter' }, grid: { left: 24, right: 56, top: 6, bottom: 6, containLabel: true },
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: '#fff', borderColor: '#E4E4E4', textStyle: { color: '#18181b', fontSize: 14 },
       formatter: q => { const x = rowsP[q[0].dataIndex]; return `<b>${PLAT[x.k][0]}</b><br>Revenue ${eur(x.rev)}<br>Cost ${eur(x.cost)}<br>ROAS ${xx(x.roas)}<br>${num(x.sales)} sales · ${x.n} creators`; } },
     yAxis: { type: 'category', inverse: true, data: rowsP.map(x => x.k), axisTick: { show: false }, axisLine: { show: false },
-      axisLabel: { formatter: k => `${PLAT[k][2] ? `{${k}|} ` : ''}{t|${PLAT[k][0]}}`, rich: { ...rich, t: { color: '#17120F', fontWeight: 500, padding: [0, 0, 0, 4] } } } },
-    xAxis: { type: 'value', splitLine: { lineStyle: { color: '#ecebe6' } }, axisLabel: { color: '#6B6B6B', formatter: eurK } },
+      axisLabel: { formatter: k => `${PLAT[k][2] ? `{${k}|} ` : ''}{t|${PLAT[k][0]}}`, rich: { ...rich, t: { color: '#18181b', fontWeight: 500, padding: [0, 0, 0, 4] } } } },
+    xAxis: { type: 'value', splitLine: { lineStyle: { color: '#ececef' } }, axisLabel: { color: '#52525b', formatter: eurK } },
     series: [{ type: 'bar', barMaxWidth: 20, data: rowsP.map(x => ({ value: x.rev, itemStyle: { color: PLAT[x.k][1], borderRadius: [0, 4, 4, 0] } })),
-      label: { show: true, position: 'right', color: '#4a4a4a', fontWeight: 500, formatter: q => eurK(q.value) } }] }, Math.max(200, rowsP.length * 42));
+      label: { show: true, position: 'right', color: '#3f3f46', fontWeight: 500, formatter: q => eurK(q.value) } }] }, Math.max(200, rowsP.length * 42));
   const trend = xy({ x: B, y: 'eur', stack: 'pl', h: 260, series: rowsP.map(x => ({ name: PLAT[x.k][0], data: byBucket(ordC.filter(o => platKey(CR[o.camp]) === x.k), o => o.rev, r), color: PLAT[x.k][1] })) });
   return `<div class="grid g2">
-    ${card('Revenue by platform', bars, meta ? `Meta (Instagram + Facebook) together: <b>${eur(meta.rev)}</b> revenue, ${xx(div(meta.rev, meta.cost))} ROAS. UGC is left out: it sells through Meta ads (see UGC).` : '')}
+    ${card('Revenue by platform', bars, meta ? `Meta (Instagram + Facebook) together: <b>${eur(meta.rev)}</b> revenue, ${xx(div(meta.rev, meta.cost))} ROAS. UGC is not included.` : '')}
     ${card('Revenue by platform over time (sale-dated)', trend)}
   </div>
   <div style="margin-top:14px">${card('Platform scorecard', table([{ k: 'k', l: 'Platform', al: 'l', f: k => `<span class="hdl">${pIcon(k)}<b>${PLAT[k][0]}</b></span>` }, { k: 'n', l: 'Creators', f: num },
     { k: 'plays', l: 'Plays', f: v => v ? num(v) : '–' }, { k: 'sessions', l: 'Visits', f: num }, { k: 'leads', l: 'Leads', f: num }, { k: 'sales', l: 'Sales', f: num },
     { k: 'rev', l: 'Revenue', f: v => eur(v), bar: rowsP[0]?.rev || 1 }, { k: 'cost', l: 'Cost', f: v => eur(v) }, { k: 'roas', l: 'ROAS', f: xx, cls: x => x.roas == null ? '' : x.roas >= 1 ? 'good' : 'bad' },
-    { k: 'contrib', l: 'Contribution', f: v => `<span style="color:${v >= 0 ? '#006300' : '#b42424'};font-weight:500">${eur(v)}</span>` }, { k: 'rpk', l: '€ / 1k plays', f: v => v == null ? '–' : eur(v, 2) }], rowsP),
-    'Platform = where the creator publishes. Revenue = matched (lead-dated + direct, incl. coupon-only). € / 1k plays = revenue of creators who post content ÷ their plays, so platforms compare on the same reach.')}</div>`;
+    { k: 'contrib', l: 'Contribution', f: v => `<span style="color:${v >= 0 ? '#3c6300' : '#c10007'};font-weight:500">${eur(v)}</span>` }, { k: 'rpk', l: '€ / 1k plays', f: v => v == null ? '–' : eur(v, 2) }], rowsP),
+    'Platform = where the creator posts. € / 1k plays = revenue ÷ plays, so platforms compare fairly.')}</div>`;
 }
 
 PAGES['cr/overview'] = { filters: [], render() {
@@ -896,19 +904,19 @@ PAGES['cr/overview'] = { filters: [], render() {
     ${kpi({ lbl: 'Creator ROAS', cur: div(T_.rev, T_.cost), prev: TP && div(TP.rev, TP.cost), fmt: xx })}
     ${kpi({ lbl: 'Contribution', cur: T_.rev - T_.cost, prev: TP && TP.rev - TP.cost, fmt: eur })}
     ${kpi({ lbl: 'Sales found only by coupon', cur: T_.cpOnly, prev: TP?.cpOnly, meta: `${eur(T_.cpOnlyRev)} a link-only setup would miss` })}
-    ${kpi({ lbl: 'Content', val: `${num(cont.filter(x => x.status === 'posted').length)} <small style="font-size:14px;color:var(--muted)">posted</small>`, meta: `${num(planned.length)} planned · ${eur(due)} still to pay` })}
+    ${kpi({ lbl: 'Content', val: `${num(cont.filter(x => x.status === 'posted').length)} <small style="font-size:var(--t-sm);color:var(--muted)">posted</small>`, meta: `${num(planned.length)} planned · ${eur(due)} still to pay` })}
   </div>
   <div class="sec">What to do next</div>
   <div class="ins">${creatorInsights(r, A).map(icCard).join('')}</div>
   <div class="grid g2" style="margin-top:14px">
-    ${card('Revenue vs cost by creator type', chart({ textStyle: { fontFamily: 'Inter Tight' }, grid: { left: 6, right: 14, top: 18, bottom: 44, containLabel: true },
-      tooltip: { trigger: 'axis', valueFormatter: v => eur(v), backgroundColor: '#fff', borderColor: '#E4E4E4', textStyle: { color: '#17120F', fontSize: 12 } },
-      legend: { bottom: 0, icon: 'roundRect', itemWidth: 10, itemHeight: 10, textStyle: { color: '#4a4a4a' } },
-      xAxis: { type: 'category', data: byType.map(x => TYPE[x.t][0]), axisTick: { show: false }, axisLine: { lineStyle: { color: '#c3c2b7' } }, axisLabel: { color: '#4a4a4a', fontWeight: 500 } },
-      yAxis: { type: 'value', splitLine: { lineStyle: { color: '#ecebe6' } }, axisLabel: { color: '#6B6B6B', formatter: eurK } },
+    ${card('Revenue vs cost by creator type', chart({ textStyle: { fontFamily: 'Inter' }, grid: { left: 6, right: 14, top: 18, bottom: 44, containLabel: true },
+      tooltip: { trigger: 'axis', valueFormatter: v => eur(v), backgroundColor: '#fff', borderColor: '#E4E4E4', textStyle: { color: '#18181b', fontSize: 14 } },
+      legend: { bottom: 0, icon: 'roundRect', itemWidth: 12, itemHeight: 12, textStyle: { color: '#3f3f46' } },
+      xAxis: { type: 'category', data: byType.map(x => TYPE[x.t][0]), axisTick: { show: false }, axisLine: { lineStyle: { color: '#d4d4d8' } }, axisLabel: { color: '#3f3f46', fontWeight: 500, interval: 0, width: 90, overflow: 'break' } },
+      yAxis: { type: 'value', splitLine: { lineStyle: { color: '#ececef' } }, axisLabel: { color: '#52525b', formatter: eurK } },
       series: [{ name: 'Matched revenue', type: 'bar', barMaxWidth: 34, data: byType.map(x => ({ value: x.rev, itemStyle: { color: TYPE[x.t][1], borderRadius: [4, 4, 0, 0] } })) },
-        { name: 'Cost', type: 'bar', barMaxWidth: 34, data: byType.map(x => x.cost), itemStyle: { color: '#17120F', borderRadius: [4, 4, 0, 0] } }] }, 280),
-      'UGC revenue shows on the UGC page: it runs as Meta ads, so its sales sit under Meta.')}
+        { name: 'Cost', type: 'bar', barMaxWidth: 34, data: byType.map(x => x.cost), itemStyle: { color: '#18181b', borderRadius: [4, 4, 0, 0] } }] }, 280),
+      'UGC runs as Meta ads, so its sales show under Meta.')}
     ${card('Creator revenue over time, by type (sale-dated)', xy({ x: B, y: 'eur', stack: 't', h: 280, series: Object.keys(TYPE).filter(t => t !== 'ugc').map(t => ({ name: TYPE[t][0], data: revType(t), color: TYPE[t][1] })) }))}
   </div>
   <div class="sec">Which platform brings the most revenue</div>
@@ -917,8 +925,8 @@ PAGES['cr/overview'] = { filters: [], render() {
   ${card('Every creator, ranked by contribution (revenue − what we paid)', table(crCols([{ k: 'type', l: 'Type', al: 'l', f: (v, o) => typeTag(o.c.type) },
     { k: 'cost', l: 'Cost', f: v => eur(v) }, { k: 'sessions', l: 'Visits', f: num }, { k: 'leads', l: 'Leads', f: num }, { k: 'sales', l: 'Sales', f: num },
     { k: 'cpOnly', l: 'Coupon-only', f: num }, { k: 'rev', l: 'Revenue', f: v => eur(v) }, { k: 'roas', l: 'ROAS', f: xx, cls: o => o.roas == null ? '' : o.roas >= 1 ? 'good' : 'bad' },
-    { k: 'contrib', l: 'Contribution', f: v => `<span style="color:${v >= 0 ? '#006300' : '#b42424'};font-weight:500">${eur(v)}</span>`, bar: maxC }]), board),
-    'Revenue = what the creator\'s leads bought (dated by sign-up) + direct sales through their link or coupon. A coupon with no link click still counts (coupon-only).')}`;
+    { k: 'contrib', l: 'Contribution', f: v => `<span style="color:${v >= 0 ? '#3c6300' : '#c10007'};font-weight:500">${eur(v)}</span>`, bar: maxC }]), board),
+    'Revenue = what their leads bought + sales via their link or coupon.')}`;
 } };
 
 function postWindow(x) {  // what a post brought: the creator's traffic and sales in the 14 days from the post
@@ -984,13 +992,13 @@ PAGES['cr/paid'] = { filters: [], render() {
     { k: 'cid', l: 'Payment', f: v => esc(CR[v].payment) }, { k: 'likes', l: 'Likes', f: num }, { k: 'comments', l: 'Comm.', f: num }, { k: 'plays', l: 'Plays', f: num },
     { k: 'ocpm', l: 'Organic CPM', f: v => eur(v, 2), cls: x => x.ocpm <= medCpm ? 'good' : 'bad' }, { k: 'boost', l: 'Boost', f: v => v ? eur(v) : '–' }, { k: 'pcpm', l: 'Paid CPM', f: v => v == null ? '–' : eur(v, 2) },
     { k: 'leads', l: 'Leads', f: num }, { k: 'sales', l: 'Sales', f: num }, { k: 'rev', l: 'Revenue', f: v => eur(v) }, { k: 'roas', l: 'ROAS', f: xx, cls: x => addDays(x.d, 13) > MAX ? '' : x.roas >= 1 ? 'good' : 'bad' }], posts),
-    `Results per post = the creator's leads and link/coupon sales in the 14 days after it went live (ROAS stays grey until the 14 days are over). Organic CPM = fee ÷ (plays / 1,000); green = cheaper than our median ${eur(medCpm, 2)}.`)}
+    `Results = leads and sales in the 14 days after posting (grey until then). CPM = fee per 1,000 plays. Green = under our median ${eur(medCpm, 2)}.`)}
   <div style="margin-top:14px">${card(`Quotations (${quotes.length})`, table([{ k: 'handle', l: 'Creator', al: 'l', f: (v, q) => `<span class="hdl">${avatar(v, q.platform)}<b>${esc(v)}</b></span><div class="owner sub2">${PLAT[q.platform][0]} · ${num(q.followers)} followers</div>` },
       { k: 'handle', l: 'Profile', al: 'l', f: v => `<a class="prof" href="https://example.com/${esc(v)}" target="_blank" rel="noopener" title="Open the creator's profile">${ICON.ext}Profile</a>` },
       { k: 'deliverables', l: 'Offer', al: 'l', f: v => esc(v) }, { k: 'fee', l: 'Quote', f: v => eur(v) }, { k: 'avg_views', l: 'Avg views', f: num },
       { k: 'cpm', l: 'Quoted CPM', f: v => eur(v, 2), cls: q => q.cpm <= medCpm ? 'good' : 'bad' }, { k: 'expRoas', l: 'Expected ROAS', f: xx, cls: q => q.expRoas >= 1 ? 'good' : 'bad' },
       { k: 'status', l: 'Status', al: 'l', f: statusChip }], quotes),
-      `Expected ROAS = avg views × our revenue per 1,000 plays (${eur(revPerK, 2)}, from past posts) ÷ quote. Counter-offer anything above the ${eur(medCpm, 2)} median CPM. Profile links are placeholders in the sandbox.`)}</div>
+      `Expected ROAS = avg views × ${eur(revPerK, 2)} per 1,000 plays ÷ quote. Counter-offer above ${eur(medCpm, 2)} CPM.`)}</div>
   </div>`;
 } };
 
@@ -1016,16 +1024,16 @@ PAGES['cr/affiliates'] = { filters: [], render() {
   <div class="grid g3" style="margin-top:14px">
     <div class="span2">${card('Revenue by affiliate (top 5 + others)', xy({ x: B, y: 'eur', stack: 'a', h: 400, series: [...top.map((id, i) => ({ name: CR[id].handle, data: byBucket(ordA.filter(x => x.camp === id), x => x.rev, r), color: PAL[i] })),
       { name: 'Others', data: byBucket(ordA.filter(x => !top.includes(x.camp)), x => x.rev, r), color: V('--unk') }] }))}</div>
-    ${card('Payouts', table([{ k: 'm', l: 'Month', al: 'l' }, { k: 'n', l: 'Affiliates', f: num }, { k: 'amt', l: 'Commission', f: v => eur(v, 2) },
-      { k: 'm', l: 'Status', al: 'l', f: m => m === curM ? `<span class="sev s1">Due ${fmtD(payDay(m))}</span>` : '<span class="status ok"><span class="ic">✓</span>Paid</span>' }], payM),
-      'Commission accrues on the order date; refunds within 14 days are reversed before payout.')}
+    ${card('Payouts', table([{ k: 'm', l: 'Month', al: 'l', f: shortX }, { k: 'n', l: 'Affiliates', f: num }, { k: 'amt', l: 'Commission', f: v => eur(v, 2) },
+      { k: 'm', l: 'Status', al: 'l', f: m => m === curM ? `<span class="sev s1">Due ${shortX(payDay(m))}</span>` : '<span class="status ok"><span class="ic">✓</span>Paid</span>' }], payM),
+      'Commission counts on the order date. Refunds in 14 days are taken back.')}
   </div>
   <div class="sec">Affiliates</div>
   ${card('Every affiliate, ranked by profit after commission', table(crCols([{ k: 'since', l: 'Since', f: (v, o) => fmtD(o.c.since) }, { k: 'sessions', l: 'Clicks', f: num }, { k: 'sales', l: 'Sales', f: num },
     { k: 'cvr', l: 'Conv.', f: v => pct(v, 2) }, { k: 'cpOnly', l: 'Coupon-only', f: num }, { k: 'rev', l: 'Revenue', f: v => eur(v) }, { k: 'comm', l: 'Commission', f: v => eur(v) },
     { k: 'owed', l: 'Owed now', f: v => v ? eur(v, 2) : '–' }, { k: 'epc', l: 'EPC', f: v => eur(v, 2) }, { k: 'profit', l: 'Profit', f: v => eur(v), bar: rowsA[0]?.profit || 1 },
     { k: 'coupon', l: 'Coupon', al: 'l', f: (v, o) => `<code>${esc(o.c.coupon)}</code>` }]), rowsA),
-    'EPC = what the affiliate earns per click (commission ÷ clicks): the number affiliates compare programmes on. Above €0.50 keeps good affiliates promoting.')}`;
+    'EPC = what an affiliate earns per click. Above €0.50 keeps good ones.')}`;
 } };
 
 PAGES['cr/ugc'] = { filters: [], render() {
@@ -1051,19 +1059,19 @@ PAGES['cr/ugc'] = { filters: [], render() {
     ${kpi({ lbl: 'Avg hook rate', cur: div(sum(live, x => x.hook * x.imp), sum(live, 'imp')), fmt: v => pct(v, 0), meta: '3-second views ÷ impressions' })}
   </div>
   <div class="grid g2" style="margin-top:14px">
-    ${card('ROAS per asset', chart({ textStyle: { fontFamily: 'Inter Tight' }, grid: { left: 6, right: 20, top: 10, bottom: 10, containLabel: true }, tooltip: { trigger: 'axis', valueFormatter: xx },
-      yAxis: { type: 'category', data: live.map(x => x.asset), axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: '#17120F' } }, xAxis: { type: 'value', splitLine: { lineStyle: { color: '#ecebe6' } }, axisLabel: { color: '#6B6B6B', formatter: v => v + '×' } },
+    ${card('ROAS per asset', chart({ textStyle: { fontFamily: 'Inter' }, grid: { left: 6, right: 20, top: 10, bottom: 10, containLabel: true }, tooltip: { trigger: 'axis', valueFormatter: xx },
+      yAxis: { type: 'category', data: live.map(x => x.asset), axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: '#18181b' } }, xAxis: { type: 'value', splitLine: { lineStyle: { color: '#ececef' } }, axisLabel: { color: '#52525b', formatter: v => v + '×' } },
       series: [{ type: 'bar', barMaxWidth: 18, data: live.map(x => ({ value: x.roas, itemStyle: { color: x.roas >= TG.roas_meta ? PAL[2] : PAL[7], borderRadius: [0, 4, 4, 0] } })),
-        markLine: { silent: true, symbol: 'none', lineStyle: { color: V('--bad'), type: 'dashed' }, label: { formatter: `target ${xx(TG.roas_meta)}`, color: '#b42424' }, data: [{ xAxis: TG.roas_meta }] } }] }, 220))}
-    ${card('Hook rate per asset', chart({ textStyle: { fontFamily: 'Inter Tight' }, grid: { left: 6, right: 20, top: 10, bottom: 10, containLabel: true }, tooltip: { trigger: 'axis', valueFormatter: v => pct(v, 0) },
-      yAxis: { type: 'category', data: live.map(x => x.asset), axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: '#17120F' } }, xAxis: { type: 'value', splitLine: { lineStyle: { color: '#ecebe6' } }, axisLabel: { color: '#6B6B6B', formatter: v => (v * 100) + '%' } },
+        markLine: { silent: true, symbol: 'none', lineStyle: { color: V('--bad'), type: 'dashed' }, label: { formatter: `target ${xx(TG.roas_meta)}`, color: '#c10007' }, data: [{ xAxis: TG.roas_meta }] } }] }, 220))}
+    ${card('Hook rate per asset', chart({ textStyle: { fontFamily: 'Inter' }, grid: { left: 6, right: 20, top: 10, bottom: 10, containLabel: true }, tooltip: { trigger: 'axis', valueFormatter: v => pct(v, 0) },
+      yAxis: { type: 'category', data: live.map(x => x.asset), axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: '#18181b' } }, xAxis: { type: 'value', splitLine: { lineStyle: { color: '#ececef' } }, axisLabel: { color: '#52525b', formatter: v => (v * 100) + '%' } },
       series: [{ type: 'bar', barMaxWidth: 18, data: live.map(x => x.hook), itemStyle: { color: PAL[0], borderRadius: [0, 4, 4, 0] } }] }, 220), 'Hook rate above 25% = the first 3 seconds work. Below 15%: re-cut the opening, keep the body.')}
   </div>
   <div class="sec">Assets</div>
   ${card('Every UGC asset, from delivery to results', table([{ k: 'asset', l: 'Asset', al: 'l', f: v => `<b>${esc(v)}</b>` }, { k: 'cid', l: 'Creator', al: 'l', f: v => handle(v) }, { k: 'd', l: 'Delivered', f: v => fmtD(v) },
     { k: 'cost', l: 'Cost', f: v => eur(v) }, { k: 'spend', l: 'Ad spend', f: v => v ? eur(v) : '–' }, { k: 'imp', l: 'Impr.', f: num }, { k: 'ctr', l: 'CTR', f: v => pct(v, 2) }, { k: 'hook', l: 'Hook rate', f: v => pct(v, 0) },
     { k: 'n', l: 'Sales', f: num }, { k: 'rev', l: 'Revenue', f: v => eur(v) }, { k: 'roas', l: 'ROAS', f: xx, cls: x => x.roas == null ? '' : x.roas >= TG.roas_meta ? 'good' : 'bad' }, { k: 'live', l: 'Days live', f: num }, { k: 'status', l: 'Status', al: 'l', f: (v, x) => st(x) }], assets),
-    'Results come from the Meta creative with the same name (see Meta Ads → Creatives). Fatigued = CTR in the last 14 days below 70% of its first 14 days.')}`;
+    'Results come from the Meta ad with the same name. Fatigued = CTR under 70% of its start.')}`;
 } };
 
 PAGES['cr/ambassadors'] = { filters: [], render() {
@@ -1073,7 +1081,7 @@ PAGES['cr/ambassadors'] = { filters: [], render() {
     return { ...o, done, agreed, rate: div(done, agreed), planned: T.content.filter(x => x.cid === o.id && x.status === 'planned').length };
   }).sort((a, b) => b.contrib - a.contrib);
   const T_ = sumStats(amb), mB = [...new Set(T.content.filter(x => x.type === 'ambassador' && x.d <= MAX).map(x => monthOf(x.d)))].sort().slice(-12);
-  const bar = v => `<div style="display:flex;align-items:center;gap:8px;justify-content:flex-end"><div style="width:90px;height:8px;border-radius:4px;background:#efeeeb;overflow:hidden"><i style="display:block;height:100%;width:${Math.min(100, v * 100)}%;background:${v >= .9 ? 'var(--good)' : v >= .7 ? 'var(--warn)' : 'var(--bad)'}"></i></div>${pct(v, 0)}</div>`;
+  const bar = v => `<div style="display:flex;align-items:center;gap:8px;justify-content:flex-end"><div style="width:90px;height:8px;border-radius:4px;background:#f0f0f2;overflow:hidden"><i style="display:block;height:100%;width:${Math.min(100, v * 100)}%;background:${v >= .9 ? 'var(--good)' : v >= .7 ? 'var(--warn)' : 'var(--bad)'}"></i></div>${pct(v, 0)}</div>`;
   return `<div class="page-h"><div><h1>Ambassadors</h1><p>${fmtR(r)} · long-term creators: monthly retainer + 10% commission, agreed posts per month</p></div><span class="owner">Owner: influencer manager · monthly check-in</span></div>
   <div class="grid g6">
     ${kpi({ lbl: 'Ambassadors', cur: amb.length })}
@@ -1087,7 +1095,7 @@ PAGES['cr/ambassadors'] = { filters: [], render() {
   ${card('Delivery and results', table(crCols([{ k: 'since', l: 'Since', f: (v, o) => fmtD(o.c.since) }, { k: 'ret', l: 'Retainer', f: (v, o) => eur(o.c.retainer) + '/mo' }, { k: 'agreed', l: 'Agreed', f: num }, { k: 'done', l: 'Posted', f: num },
     { k: 'rate', l: 'Delivery', f: v => bar(v) }, { k: 'planned', l: 'Planned', f: num }, { k: 'leads', l: 'Leads', f: num }, { k: 'sales', l: 'Sales', f: num }, { k: 'rev', l: 'Revenue', f: v => eur(v) },
     { k: 'renRev', l: 'Renewals', f: v => eur(v) }, { k: 'cost', l: 'Cost', f: v => eur(v) }, { k: 'roas', l: 'ROAS', f: xx, cls: o => o.roas >= 1 ? 'good' : 'bad' }]), amb),
-    'Delivery = posts published ÷ posts agreed in the contract for this period. Below 70% two months in a row → move to commission-only.')}
+    'Delivery = posts made ÷ posts agreed. Under 70% for 2 months → commission only.')}
   <div style="margin-top:14px">${card('Posts per month, last 12 months', xy({ x: mB, stack: 'p', h: 260, series: amb.map((o, i) => ({ name: o.c.handle, data: mB.map(m => T.content.filter(x => x.cid === o.id && x.status === 'posted' && monthOf(x.d) === m).length), color: PAL[i] })) }),
     `Agreed in total: ${num(sum(amb, x => x.c.pm))} posts a month.`)}</div>`;
 } };
@@ -1114,7 +1122,7 @@ PAGES['cr/partners'] = { filters: [], render() {
   ${card('Published partnerships', table([{ k: 'partner', l: 'Partner', al: 'l', f: (v, x) => `<span class="hdl">${pIcon(x.kind)}<b>${esc(v)}</b></span>` }, { k: 'kind', l: 'Type', al: 'l' }, { k: 'd', l: 'Date', f: v => fmtD(v) }, { k: 'gave', l: 'We gave', al: 'l', f: v => esc(v) },
     { k: 'reach', l: 'Reach', f: num }, { k: 'sessions', l: 'Visits', f: num }, { k: 'leads', l: 'Leads', f: num }, { k: 'sales', l: 'Sales', f: num }, { k: 'rev', l: 'Revenue', f: v => eur(v) },
     { k: 'cost', l: 'Cash cost', f: v => v ? eur(v) : '€0' }, { k: 'per1k', l: '€ / 1k reach', f: v => eur(v, 2) }], pub),
-    'Swaps cost no cash, but they cost a slot in our own newsletter: count that as the price when you compare.')}`;
+    'Swaps cost no cash. They cost a slot in our newsletter.')}`;
 } };
 
 PAGES['cr/calendar'] = { noFilters: true, filters: [], render() {
@@ -1130,7 +1138,7 @@ PAGES['cr/calendar'] = { noFilters: true, filters: [], render() {
     cells.push(`<div class="cday ${ds === MAX ? 'today' : ''}"><span class="dn">${d}</span>${its.slice(0, 3).map(chip).join('')}${its.length > 3 ? `<span class="more">+${its.length - 3} more</span>` : ''}</div>`); }
   const nav = `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
     <button class="nb" data-cal="-1">‹</button><b style="min-width:150px;text-align:center">${first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</b><button class="nb" data-cal="1">›</button>
-    <button class="nb" data-cal="0" style="width:auto;padding:0 12px;font-size:13px;font-weight:600">Today</button>
+    <button class="nb" data-cal="0" style="width:auto;padding:0 12px;font-size:var(--t-base);font-weight:500">Today</button>
     <select data-local="calType" style="height:34px;border:1px solid var(--border);border-radius:9px;padding:0 10px">${[['all', 'All creator types'], ...Object.entries(TYPE).map(([k, v]) => [k, v[0]])].map(([v, l]) => `<option value="${v}" ${(S.calType || 'all') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <div class="toggle"><button class="${S.calView === 'cal' ? 'on' : ''}" data-calview="cal">Calendar</button><button class="${S.calView === 'list' ? 'on' : ''}" data-calview="list">List</button></div></div>`;
   const legend = `<div class="clegend">${Object.entries(TYPE).map(([k, v]) => `<span>${sw(v[1])}${v[0]}</span>`).join('')}<span><span class="cchip posted demo"></span>Posted</span><span><span class="cchip planned demo"></span>Planned</span><span>✓ = paid</span></div>`;
@@ -1150,13 +1158,13 @@ document.addEventListener('click', e => {
 
 
 // ================= ANALYSES =================
-const pctStack = (cats, series, h = 230) => chart({ textStyle: { fontFamily: 'Inter Tight' }, grid: { left: 6, right: 14, top: 6, bottom: 44, containLabel: true },
-  tooltip: { trigger: 'item', backgroundColor: '#fff', borderColor: '#E4E4E4', textStyle: { color: '#17120F', fontSize: 12 }, formatter: q => `<b>${q.seriesName}</b> · ${cats[q.dataIndex]}<br>${pct(q.value, 1)} · ${num(q.data.abs)}` },
-  legend: { bottom: 0, icon: 'roundRect', itemWidth: 10, itemHeight: 10, textStyle: { color: '#4a4a4a' } },
-  yAxis: { type: 'category', inverse: true, data: cats, axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: '#17120F', fontWeight: 500 } },
+const pctStack = (cats, series, h = 230) => chart({ textStyle: { fontFamily: 'Inter' }, grid: { left: 6, right: 14, top: 6, bottom: 6, containLabel: true },
+  tooltip: { trigger: 'item', backgroundColor: '#fff', borderColor: '#E4E4E4', textStyle: { color: '#18181b', fontSize: 14 }, formatter: q => `<b>${q.seriesName}</b> · ${cats[q.dataIndex]}<br>${pct(q.value, 1)} · ${num(q.data.abs)}` },
+  legend: { show: false },
+  yAxis: { type: 'category', inverse: true, data: cats, axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: '#18181b', fontWeight: 500 } },
   xAxis: { type: 'value', max: 1, show: false },
   series: series.map(x => ({ name: x.name, type: 'bar', stack: 's', barWidth: 34, itemStyle: { color: x.color, borderColor: '#fff', borderWidth: 2 },
-    label: { show: true, color: '#fff', fontWeight: 500, fontSize: 11, formatter: q => q.value >= .06 ? pct(q.value, 0) : '' }, data: x.data })) }, h);
+    label: { show: true, color: '#fff', fontWeight: 600, fontSize: 14, formatter: q => q.value >= .06 ? pct(q.value, 0) : '' }, data: x.data })) }, h) + lgd(series);
 
 PAGES['an/funnel'] = { filters: [], render() {
   const r = R(), p = prevRange(), sess = rows('sessions', r), L = rows('leads', r), O = rows('orders', r, x => !x.ren);
@@ -1179,12 +1187,12 @@ PAGES['an/funnel'] = { filters: [], render() {
     ${kpi({ lbl: 'Revenue (new)', cur: TR, prev: op && sum(op, 'rev'), fmt: eur })}
   </div>
   <div style="margin-top:14px">${card('Traffic → leads → sales, share by channel', pctStack(['Traffic', 'Leads', 'Sales'], ser, 260),
-    `Each bar = 100%. Grey = no source: ${pct(div(tL[''], TL), 0)} of leads and ${pct(div(tO[''], TO), 0)} of sales could not be traced to a channel (lost UTMs, consent refused). A channel whose share grows from traffic to sales converts better than average.`)}</div>
+    `Each bar = 100%. Grey: ${pct(div(tL[''], TL), 0)} of leads and ${pct(div(tO[''], TO), 0)} of sales have no channel. A share that grows from traffic to sales = converts above average.`)}</div>
   <div class="sec">Channel detail</div>
   ${card('Spend, clicks and cost per sale by channel', table([{ k: 'c', l: 'Channel', al: 'l', f: c => chName(c) }, { k: 's', l: 'Traffic', f: num }, { k: 'leads', l: 'Leads', f: num }, { k: 'v2l', l: 'Visit → lead', f: v => pct(v, 1) },
     { k: 'n', l: 'Sales', f: num }, { k: 'rev', l: 'Revenue', f: v => eur(v), bar: Math.max(...det.map(x => x.rev)) }, { k: 'share', l: 'Share', f: v => pct(v, 0) }, { k: 'rpv', l: '€ / visit', f: v => eur(v, 2) },
     { k: 'spend', l: 'Spend', f: v => v ? eur(v) : '–' }, { k: 'pconv', l: 'Platform conv.', f: v => v == null ? '–' : num(v) }, { k: 'cac', l: 'Cost per sale', f: v => eur(v, 2) }], det),
-    'Sales = new orders, dated by purchase; a lead that buys later keeps the lead\'s channel. Platform conversions are each platform\'s own count, not checked against sales: compare, never add.')}`;
+    'Sales = new orders, by purchase date. Platform conversions are the platform\'s own count. Compare them, never add them.')}`;
 } };
 
 PAGES['an/pages'] = { filters: ['channel'], render() {
@@ -1211,15 +1219,15 @@ PAGES['an/pages'] = { filters: ['channel'], render() {
     ${kpi({ lbl: '€ per session', cur: P.rps, fmt: v => eur(v, 2) })}${kpi({ lbl: 'Platform conversions', cur: pconv, meta: 'Google + Meta own count for ads sent here' })}
   </div>
   <div class="grid g3" style="margin-top:14px">
-    <div class="span2">${card(`${esc(S.lp)}: where its traffic and its sales come from`, pctStack(['Traffic', 'Sales'], ser, 200), 'Sales are credited by the order\'s own landing page (order attribution), not inherited from a lead.')}</div>
-    ${card('Purchase funnel', chart({ textStyle: { fontFamily: 'Inter Tight' }, tooltip: { trigger: 'item', valueFormatter: num },
-      series: [{ type: 'funnel', left: 10, right: 130, top: 6, bottom: 6, minSize: '6%', gap: 3, label: { color: '#17120F', formatter: q => `${q.name}  ${num(q.value)}` },
+    <div class="span2">${card(`${esc(S.lp)}: where its traffic and its sales come from`, pctStack(['Traffic', 'Sales'], ser, 200), 'Sales go to the page where the order started.')}</div>
+    ${card('Purchase funnel', chart({ textStyle: { fontFamily: 'Inter' }, tooltip: { trigger: 'item', valueFormatter: num },
+      series: [{ type: 'funnel', left: 10, right: 130, top: 6, bottom: 6, minSize: '6%', gap: 3, label: { position: 'right', color: '#18181b', lineHeight: 18, formatter: q => `${q.name}\n{b|${num(q.value)}}`, rich: { b: { fontWeight: 600, fontSize: 15 } } },
         data: [['Sessions', P.s, PAL[0]], ['Add to cart', P.carts, PAL[6]], ['Checkout', P.chk, PAL[1]], ['Orders', P.n, PAL[2]]].map(([n, v, c]) => ({ name: n, value: v, itemStyle: { color: c } })) }] }, 200))}
   </div>
   <div class="sec">All landing pages</div>
   <div class="grid g3"><div class="span2">${card('Pages', table([{ k: 'page', l: 'Landing page', al: 'l' }, { k: 's', l: 'Sessions', f: num, bar: pages[0]?.s || 1 }, { k: 'leads', l: 'Leads', f: num }, { k: 'lr', l: 'Lead rate', f: v => pct(v, 1) },
       { k: 'carts', l: 'Carts', f: num }, { k: 'chk', l: 'Checkouts', f: num }, { k: 'n', l: 'Sales', f: num }, { k: 'cvr', l: 'CVR', f: v => pct(v, 2) }, { k: 'rev', l: 'Revenue', f: v => eur(v) }, { k: 'rps', l: '€ / session', f: v => eur(v, 2) }], pages))}</div>
-    ${card('Share of traffic vs share of sales', pctStack(['Traffic', 'Sales'], pser, 300), 'A page with a bigger share of sales than of traffic earns more than its visits.')}</div>`;
+    ${card('Share of traffic vs share of sales', pctStack(['Traffic', 'Sales'], pser, 300), 'More share of sales than traffic = the page sells well.')}</div>`;
 } };
 
 function emStats(id, r, orders, leads) {
@@ -1236,23 +1244,23 @@ PAGES['an/email'] = { filters: [], render() {
   const med = k => { const v = sends.map(x => x[k]).filter(x => x != null).sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
   const mOr = med('or'), mCto = med('cto'), mRpr = med('rpr');
   const hl_ = (k, m) => x => x[k] == null ? '' : x[k] >= m * 1.1 ? 'good' : x[k] <= m * .9 ? 'bad' : '';
-  const quad = chart({ textStyle: { fontFamily: 'Inter Tight' }, grid: { left: 30, right: 20, top: 16, bottom: 44, containLabel: true },
-    tooltip: { trigger: 'item', backgroundColor: '#fff', borderColor: '#E4E4E4', textStyle: { color: '#17120F', fontSize: 12 }, formatter: q => `<b>${esc(q.data.e.subject)}</b><br>${fmtD(q.data.e.d)} · ${q.data.e.type}<br>Open ${pct(q.data.e.or, 1)} · click-to-open ${pct(q.data.e.cto, 1)}<br>${eur(q.data.e.rev)} revenue` },
-    legend: { bottom: 0, icon: 'circle', itemWidth: 9, itemHeight: 9, textStyle: { color: '#4a4a4a' } },
-    xAxis: { type: 'value', name: 'Open rate (visibility)', nameLocation: 'middle', nameGap: 26, nameTextStyle: { color: '#4a4a4a' }, scale: true, axisLabel: { color: '#6B6B6B', formatter: v => (v * 100).toFixed(0) + '%' }, splitLine: { lineStyle: { color: '#ecebe6' } } },
-    yAxis: { type: 'value', name: 'Click-to-open (efficiency)', nameLocation: 'middle', nameGap: 44, nameTextStyle: { color: '#4a4a4a' }, scale: true, axisLabel: { color: '#6B6B6B', formatter: v => (v * 100).toFixed(0) + '%' }, splitLine: { lineStyle: { color: '#ecebe6' } } },
+  const quad = chart({ textStyle: { fontFamily: 'Inter' }, grid: { left: 30, right: 20, top: 16, bottom: 44, containLabel: true },
+    tooltip: { trigger: 'item', backgroundColor: '#fff', borderColor: '#E4E4E4', textStyle: { color: '#18181b', fontSize: 14 }, formatter: q => `<b>${esc(q.data.e.subject)}</b><br>${fmtD(q.data.e.d)} · ${q.data.e.type}<br>Open ${pct(q.data.e.or, 1)} · click-to-open ${pct(q.data.e.cto, 1)}<br>${eur(q.data.e.rev)} revenue` },
+    legend: { bottom: 0, icon: 'circle', itemWidth: 11, itemHeight: 11, textStyle: { color: '#3f3f46' } },
+    xAxis: { type: 'value', name: 'Open rate (visibility)', nameLocation: 'middle', nameGap: 26, nameTextStyle: { color: '#3f3f46' }, scale: true, axisLabel: { color: '#52525b', formatter: v => (v * 100).toFixed(0) + '%' }, splitLine: { lineStyle: { color: '#ececef' } } },
+    yAxis: { type: 'value', name: 'Click-to-open (efficiency)', nameLocation: 'middle', nameGap: 52, nameTextStyle: { color: '#3f3f46' }, scale: true, axisLabel: { color: '#52525b', formatter: v => (v * 100).toFixed(1) + '%' }, splitLine: { lineStyle: { color: '#ececef' } } },
     series: [['Newsletter', PAL[0]], ['Promo', PAL[1]]].map(([t, c], i) => ({ name: t, type: 'scatter', symbolSize: e => 8 + Math.sqrt(e[2] || 0) / 3,
       data: sends.filter(e => e.type === t).map(e => ({ value: [e.or, e.cto, e.rev], e })), itemStyle: { color: c, borderColor: '#fff', borderWidth: 1.5, opacity: .9 },
-      markLine: i ? undefined : { silent: true, symbol: 'none', lineStyle: { color: '#b9b7b0', type: 'dashed' }, label: { show: false }, data: [{ xAxis: mOr }, { yAxis: mCto }] } })) }, 320);
+      markLine: i ? undefined : { silent: true, symbol: 'none', lineStyle: { color: '#a1a1aa', type: 'dashed' }, label: { show: false }, data: [{ xAxis: mOr }, { yAxis: mCto }] } })) }, 320);
   const best = [...sends].filter(x => x.type === 'Newsletter').sort((a, b) => b.or - a.or)[0], worst = [...sends].filter(x => x.type === 'Newsletter').sort((a, b) => a.or - b.or)[0];
   const ins = [];
   if (best && worst && best.id !== worst.id) ins.push({ id: 'em-subj-' + r[0].slice(0, 7), tag: 'Email · subject', color: PAL[3], impact: (best.or - worst.or) * worst.sent,
     title: `Best subject opened ${pct(best.or, 0)}, worst ${pct(worst.or, 0)}.`, why: `Best: "${esc(best.subject)}". Worst: "${esc(worst.subject)}".`,
-    action: 'Write the next 4 subjects in the winning pattern (a number or a question, under 50 characters) and A/B test one each week.', impactLbl: `+${num((best.or - worst.or) * worst.sent)} opens / send`, owner: 'Email / CRM · weekly' });
+    action: 'Write 4 subjects in the winning style: a number or question, under 50 characters. Test one a week.', impactLbl: `+${num((best.or - worst.or) * worst.sent)} opens / send`, owner: 'Email / CRM · weekly' });
   const lowClick = sends.filter(x => x.or >= mOr && x.cto < mCto * .85).sort((a, b) => b.sent - a.sent)[0];
   if (lowClick) ins.push({ id: 'em-cta-' + lowClick.id, tag: 'Email · content', color: PAL[3], impact: lowClick.sent * (mCto - lowClick.cto) * lowClick.or * 2,
-    title: `"${esc(lowClick.subject)}" got opened but not clicked.`, why: `Open rate ${pct(lowClick.or, 0)} (above median), click-to-open ${pct(lowClick.cto, 1)} vs median ${pct(mCto, 1)}: the subject worked, the body or the button did not.`,
-    action: 'One idea per email, one button above the fold, the same words in the button as in the subject.', impactLbl: `${num(lowClick.sent * (mCto - lowClick.cto) * lowClick.or)} clicks missed`, owner: 'Email / CRM · weekly' });
+    title: `"${esc(lowClick.subject)}" got opened but not clicked.`, why: `Open rate ${pct(lowClick.or, 0)} (good). Click-to-open ${pct(lowClick.cto, 1)} vs ${pct(mCto, 1)} median. The subject worked. The email did not.`,
+    action: 'One idea per email. One button near the top. Same words in button and subject.', impactLbl: `${num(lowClick.sent * (mCto - lowClick.cto) * lowClick.or)} clicks missed`, owner: 'Email / CRM · weekly' });
   const bestFlow = [...fl].sort((a, b) => (b.rpr || 0) - (a.rpr || 0))[0];
   if (bestFlow && bestFlow.rpr > div(tot.rev, tot.sent)) ins.push({ id: 'em-flow-' + bestFlow.flow, tag: 'Email · automation', color: PAL[3], impact: bestFlow.rev * .2,
     title: `"${esc(bestFlow.flow)}" earns ${eur(bestFlow.rpr * 1000, 0)} per 1,000 emails, ${xx(div(bestFlow.rpr, div(tot.rev, tot.sent)))} a newsletter.`, why: `Automated emails reach people at the moment they asked for something.`,
@@ -1262,8 +1270,8 @@ PAGES['an/email'] = { filters: [], render() {
   const [y, m] = S.emM.split('-').map(Number), first = new Date(Date.UTC(y, m - 1, 1)), nd = new Date(Date.UTC(y, m, 0)).getUTCDate(), cells = [];
   for (let i = 0; i < (first.getUTCDay() + 6) % 7; i++) cells.push('<div class="cday off"></div>');
   for (let d = 1; d <= nd; d++) { const ds = `${S.emM}-${String(d).padStart(2, '0')}`, its = T.emails.filter(x => x.d === ds).map(e => sends.find(z => z.id === e.id) || { ...e, ...emStats(e.id, [ds, MAX], rows('orders', [ds, MAX], x => x.ch === 'email' && !x.ren), rows('leads', [ds, MAX], x => x.ch === 'email')), or: div(e.opens, e.sent) });
-    cells.push(`<div class="cday ${ds === MAX ? 'today' : ''}"><span class="dn">${d}</span>${its.map(e => `<div class="cchip posted" style="--c:${e.type === 'Promo' ? PAL[1] : PAL[0]}" title="${esc(e.subject)}"><span>${esc(e.subject)}</span></div><div class="owner" style="font-size:11px">${pct(e.or, 0)} open · ${eur(e.rev)}</div>`).join('')}</div>`); }
-  const calNav = `<span style="display:flex;gap:8px;align-items:center"><button class="nb" data-emcal="-1">‹</button><b style="min-width:120px;text-align:center;font-size:14px">${first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</b><button class="nb" data-emcal="1">›</button></span>`;
+    cells.push(`<div class="cday ${ds === MAX ? 'today' : ''}"><span class="dn">${d}</span>${its.map(e => `<div class="cchip posted" style="--c:${e.type === 'Promo' ? PAL[1] : PAL[0]}" title="${esc(e.subject)}"><span>${esc(e.subject)}</span></div><div class="owner" style="font-size:var(--t-xs)">${pct(e.or, 0)} open · ${eur(e.rev)}</div>`).join('')}</div>`); }
+  const calNav = `<span style="display:flex;gap:8px;align-items:center"><button class="nb" data-emcal="-1">‹</button><b style="min-width:120px;text-align:center;font-size:var(--t-base)">${first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</b><button class="nb" data-emcal="1">›</button></span>`;
   return `<div class="page-h"><div><h1>Email</h1><p>${fmtR(r)} · every send with its own utm_campaign, so each email gets its leads and sales</p></div><span class="owner">Owner: email / CRM · weekly</span></div>
   <div class="grid g6">
     ${kpi({ lbl: 'Campaigns sent', cur: sends.length, meta: `${num(tot.sent)} emails` })}
@@ -1275,7 +1283,7 @@ PAGES['an/email'] = { filters: [], render() {
   </div>
   <div class="sec">What to change in the next emails</div><div class="ins">${ins.map(icCard).join('')}</div>
   <div class="grid g2" style="margin-top:14px">
-    ${card('Visibility vs efficiency, every send', quad, 'Right = the subject got it opened. Up = the content got it clicked. Dashed lines = medians. Bubble size = revenue. Bottom-right: good subject, weak email.')}
+    ${card('Visibility vs efficiency, every send', quad, 'Right = opened. Up = clicked. Dashed = median. Bubble = revenue.')}
     ${card('Email calendar', `<div class="cwd">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<span>${d}</span>`).join('')}</div><div class="cgrid em">${cells.join('')}</div>`, '', calNav)}
   </div>
   <div class="sec">Campaigns</div>
@@ -1283,7 +1291,7 @@ PAGES['an/email'] = { filters: [], render() {
     { k: 'sent', l: 'Sent', f: num }, { k: 'or', l: 'Open rate', f: v => pct(v, 1), cls: hl_('or', mOr) }, { k: 'cto', l: 'Click-to-open', f: v => pct(v, 1), cls: hl_('cto', mCto) }, { k: 'clicks', l: 'Clicks', f: num },
     { k: 'leads', l: 'Leads', f: num }, { k: 'sales', l: 'Sales', f: num }, { k: 'rev', l: 'Revenue', f: v => eur(v) }, { k: 'rpr', l: '€ / 1k sent', f: v => eur(v * 1000, 0), cls: hl_('rpr', mRpr) },
     { k: 'roi', l: 'ROI', f: v => v == null ? '–' : num(v) + '×' }, { k: 'ur', l: 'Unsub.', f: v => pct(v, 2) }], sends),
-    'Green / red = 10% better / worse than the median send in this period. Revenue = leads from the email who bought later + direct purchases from its link. ROI = (revenue − sending cost) ÷ sending cost.')}
+    'Green / red = 10% better / worse than the median. ROI = (revenue − cost) ÷ cost.')}
   <div style="margin-top:14px">${card('Automated flows', table([{ k: 'flow', l: 'Flow', al: 'l', f: v => `<b>${esc(v)}</b>` }, { k: 'sent', l: 'Sent', f: num }, { k: 'or', l: 'Open rate', f: v => pct(v, 1) }, { k: 'cto', l: 'Click-to-open', f: v => pct(v, 1) },
     { k: 'clicks', l: 'Clicks', f: num }, { k: 'sales', l: 'Sales', f: num }, { k: 'rev', l: 'Revenue', f: v => eur(v) }, { k: 'rpr', l: '€ / 1k sent', f: v => eur(v * 1000, 0) }], fl))}</div>`;
 } };
@@ -1297,25 +1305,25 @@ PAGES['an/cohorts'] = { filters: ['channel'], render() {
   const data = [];
   cms.forEach((cm, i) => { const n = leadsM(cm); ages.forEach(a => { if (a <= mAge(cm)) data.push([a, i, div(cum(cm, a, 'buyers'), n)]); }); });
   const maxV = Math.max(...data.map(d => d[2]));
-  const cells = data.map(d => ({ value: d, label: { color: d[2] > maxV * .62 ? '#fff' : '#17120F' } }));  // readable on dark cells
-  const heat = chart({ textStyle: { fontFamily: 'Inter Tight' }, grid: { left: 6, right: 10, top: 10, bottom: 54, containLabel: true },
-    tooltip: { backgroundColor: '#fff', borderColor: '#E4E4E4', textStyle: { color: '#17120F', fontSize: 12 }, formatter: q => `Leads of <b>${cms[q.value[1]]}</b>, after ${q.value[0]} month${q.value[0] === 1 ? '' : 's'}: <b>${pct(q.value[2], 1)}</b> bought` },
-    xAxis: { type: 'category', data: ages.map(a => a === 0 ? 'Same month' : `+${a} mo`), axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: '#4a4a4a' } },
-    yAxis: { type: 'category', data: cms, inverse: true, axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: '#17120F', fontWeight: 500 } },
-    visualMap: { min: 0, max: maxV, calculable: false, orient: 'horizontal', left: 'center', bottom: 0, itemWidth: 12, itemHeight: 160, text: ['more bought', 'fewer'], textStyle: { color: '#4a4a4a' }, inRange: { color: ['#eaf2fc', '#9ec5f4', '#3987e5', '#184f95'] } },
-    series: [{ type: 'heatmap', data: cells, label: { show: true, formatter: q => pct(q.value[2], 1), fontSize: 11 }, itemStyle: { borderColor: '#fff', borderWidth: 2, borderRadius: 4 } }] }, 460);
+  const cells = data.map(d => ({ value: d, label: { color: d[2] > maxV * .62 ? '#fff' : '#18181b' } }));  // readable on dark cells
+  const heat = chart({ textStyle: { fontFamily: 'Inter' }, grid: { left: 6, right: 10, top: 10, bottom: 54, containLabel: true },
+    tooltip: { backgroundColor: '#fff', borderColor: '#E4E4E4', textStyle: { color: '#18181b', fontSize: 14 }, formatter: q => `Leads of <b>${cms[q.value[1]]}</b>, after ${q.value[0]} month${q.value[0] === 1 ? '' : 's'}: <b>${pct(q.value[2], 1)}</b> bought` },
+    xAxis: { type: 'category', data: ages.map(a => a === 0 ? 'Same month' : `+${a} mo`), axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: '#3f3f46' } },
+    yAxis: { type: 'category', data: cms, inverse: true, axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: '#18181b', fontWeight: 500 } },
+    visualMap: { min: 0, max: maxV, calculable: false, orient: 'horizontal', left: 'center', bottom: 0, itemWidth: 12, itemHeight: 160, text: ['more bought', 'fewer'], textStyle: { color: '#3f3f46' }, inRange: { color: ['#eaf2fc', '#9ec5f4', '#3987e5', '#184f95'] } },
+    series: [{ type: 'heatmap', data: cells, label: { show: true, formatter: q => pct(q.value[2], 1), fontSize: 14 }, itemStyle: { borderColor: '#fff', borderWidth: 2, borderRadius: 4 } }] }, 460);
   const chRows = CH_ORDER.map(c => { const old = cms.filter(cm => mAge(cm) >= 6); const n = sum(T.leads.filter(x => old.includes(monthOf(x.d)) && x.ch === c), 'n');
     const at = (a, f) => sum(T.cohorts.filter(x => old.includes(x.cm) && x.ch === c && x.age <= a), f);
     const spend = PAID.includes(c) ? sum(T.ads.filter(x => old.includes(monthOf(x.d)) && x.platform === c && x.funnel === 'lead'), 'cost') : null;
     const lg = PAID.includes(c) ? sum(T.leads.filter(x => old.includes(monthOf(x.d)) && x.ch === c && LEADGEN.has(x.camp)), 'n') : null;
     return { c, n, m0: div(at(0, 'buyers'), n), m1: div(at(1, 'buyers'), n), m3: div(at(3, 'buyers'), n), m6: div(at(6, 'buyers'), n), rpl: div(at(6, 'rev'), n), cpl: div(spend, lg) }; }).filter(x => x.n > 50);
   return `<div class="page-h"><div><h1>Lead cohorts</h1><p>Leads grouped by sign-up month: what share bought, and how long it took</p></div><span class="owner">Owner: marketing manager · monthly</span></div>
-  ${card('Share of leads who bought, by months since sign-up', heat, 'Read across a row: how a month\'s leads convert over time. Read down a column: whether newer leads convert faster than older ones. Matched by email in the shop; recent months have empty cells because they are not that old yet.')}
+  ${card('Share of leads who bought, by months since sign-up', heat, 'Across a row: how one month\'s leads buy over time. Down a column: are newer leads faster? Recent months are not full yet.')}
   <div class="sec">Payback by channel</div>
   ${card('Leads that are at least 6 months old', table([{ k: 'c', l: 'Channel', al: 'l', f: c => chName(c) }, { k: 'n', l: 'Leads', f: num }, { k: 'm0', l: 'Bought · same month', f: v => pct(v, 1) }, { k: 'm1', l: '+1 mo', f: v => pct(v, 1) },
     { k: 'm3', l: '+3 mo', f: v => pct(v, 1) }, { k: 'm6', l: '+6 mo', f: v => pct(v, 1) }, { k: 'rpl', l: 'Revenue per lead (6 mo)', f: v => eur(v, 2), bar: Math.max(...chRows.map(x => x.rpl || 0)) },
     { k: 'cpl', l: 'Lead-gen CPL', f: v => v == null ? '–' : eur(v, 2) }, { k: 'pb', l: 'Pays back?', f: (v, x) => x.cpl == null ? '–' : x.rpl >= x.cpl ? `<span class="status ok"><span class="ic">✓</span>${xx(x.rpl / x.cpl)}</span>` : `<span class="status no"><span class="ic">!</span>${xx(x.rpl / x.cpl)}</span>` }], chRows),
-    'A lead pays back when the revenue it brings within 6 months is above what it cost. Judge lead-gen campaigns on this, not on the first week.')}`;
+    'A lead pays back when 6-month revenue beats its cost. Judge lead-gen on this, not week 1.')}`;
 } };
 
 PAGES['an/products'] = { filters: ['channel', 'type'], render() {
@@ -1339,7 +1347,7 @@ PAGES['an/products'] = { filters: ['channel', 'type'], render() {
   <div class="grid g3" style="margin-top:14px">
     <div class="span2">${card('Revenue by product', xy({ x: B, y: 'eur', stack: 'p', h: 280, series: prods.map((pd, i) => ({ name: pd, data: byBucket(o.filter(x => x.prod === pd), x => x.rev, r), color: PAL[i] })) }))}</div>
     ${card('Monthly plan retention', xy({ x: K.map(k => k ? `+${k}` : 'Start'), y: 'pct', h: 280, series: [{ name: 'Still paying', type: 'line', showSymbol: true, data: surv, color: PAL[6], areaStyle: { color: PAL[6], opacity: .08 } }], tip: v => pct(v, 0) }),
-      'Share of monthly-plan customers who renewed at least k times. Each month of retention adds €19.90 to what a customer is worth.')}
+      'Monthly-plan customers still paying. Each extra month = €19.90.')}
   </div>
   <div class="sec">Products</div>
   ${card('Ranked by revenue', table([{ k: 'prod', l: 'Product', al: 'l', f: v => `<b>${esc(v)}</b>` }, { k: 'n', l: 'Sales', f: num }, { k: 'rev', l: 'Revenue', f: v => eur(v), bar: pr[0]?.rev || 1 },
@@ -1361,7 +1369,7 @@ PAGES['tr/health'] = { filters: [], render() {
   const leaky = pages.filter(x => x.lNo > .15 && x.leads > 100);
   const checks = [
     ['Auto-tagging on every ad (gclid / fbclid)', true, 'Google Ads + Meta', ''],
-    ['Hidden UTM fields on every lead form', !leaky.length, leaky.length ? leaky.map(x => x.page).join(', ') + ` lose the source on ${pct(Math.max(...leaky.map(x => x.lNo)), 0)}+ of leads` : 'All forms keep the source', 'Add hidden utm_source / medium / campaign fields and fill them from the first-touch cookie.'],
+    ['Hidden UTM fields on every lead form', !leaky.length, leaky.length ? leaky.map(x => x.page).join(', ') + ` lose the source on ${pct(Math.max(...leaky.map(x => x.lNo)), 0)}+ of leads` : 'All forms keep the source', 'Add hidden UTM fields. Fill them from the first-visit cookie.'],
     ['One coupon per creator', T.creators.every(c => c.coupon), `${T.creators.filter(c => c.coupon).length} of ${T.creators.length} creators have a code`, ''],
     ['utm_campaign on every email', T.emails.every(e => e.id), `${T.emails.length} sends + 3 flows tagged`, ''],
     ['Google Consent Mode v2', true, 'Basic mode, banner before tags', ''],
@@ -1385,8 +1393,8 @@ PAGES['tr/health'] = { filters: [], render() {
     ${kpi({ lbl: 'Data up to', val: fmtD(MAX), meta: 'Daily refresh when connected' })}
   </div>
   <div class="grid g2" style="margin-top:14px">
-    ${card('Share with a known source, weekly', xy({ x: WB, y: 'pct', h: 260, ymin: .5, tip: v => pct(v, 1), series: [{ name: 'New orders', type: 'line', data: covO.map((v, i) => div(v, allO[i])), color: PAL[0], markLine: { silent: true, symbol: 'none', lineStyle: { color: V('--bad'), type: 'dashed' }, label: { formatter: `target ${TG.attributed_pct}%`, position: 'insideEndTop', color: '#b42424' }, data: [{ yAxis: TG.attributed_pct / 100 }] } },
-      { name: 'Leads', type: 'line', data: covL.map((v, i) => div(v, allL[i])), color: PAL[2] }] }), 'Below target = channel numbers on every page are a floor; the Brief\'s ROAS estimate scales them up.')}
+    ${card('Share with a known source, weekly', xy({ x: WB, y: 'pct', h: 260, ymin: .5, tip: v => pct(v, 1), series: [{ name: 'New orders', type: 'line', data: covO.map((v, i) => div(v, allO[i])), color: PAL[0], markLine: { silent: true, symbol: 'none', lineStyle: { color: V('--bad'), type: 'dashed' }, label: { formatter: `target ${TG.attributed_pct}%`, position: 'insideEndTop', color: '#c10007' }, data: [{ yAxis: TG.attributed_pct / 100 }] } },
+      { name: 'Leads', type: 'line', data: covL.map((v, i) => div(v, allL[i])), color: PAL[2] }] }), 'Below target = channel numbers are too low. The Brief\'s estimate corrects them.')}
     ${card('Tracking checklist', table([{ k: 0, l: 'Check', al: 'l', f: v => `<b>${esc(v)}</b>` }, { k: 1, l: 'Status', al: 'l', f: v => okChip(v) }, { k: 2, l: 'Found', al: 'l', f: v => esc(v) }], checks),
       checks.filter(c => !c[1]).map(c => `<b>${esc(c[0])}:</b> ${esc(c[3])}`).join('<br>'))}
   </div>
@@ -1394,7 +1402,7 @@ PAGES['tr/health'] = { filters: [], render() {
     ${card('Where the source gets lost', table([{ k: 'page', l: 'Landing page', al: 'l' }, { k: 'leads', l: 'Leads', f: num }, { k: 'lNo', l: 'Leads, no source', f: v => pct(v, 0), cls: x => x.lNo > .15 ? 'bad' : '' },
       { k: 'n', l: 'Orders', f: num }, { k: 'oNo', l: 'Orders, no source', f: v => pct(v, 0), cls: x => x.oNo > .3 ? 'bad' : '' }], pages))}
     ${card('Data sources', table([{ k: 0, l: 'Source', al: 'l', f: v => `<b>${esc(v)}</b>` }, { k: 1, l: 'Feeds', al: 'l', f: v => esc(v) }, { k: 2, l: 'Connector', al: 'l', f: v => `<code>${esc(v)}</code>` }, { k: 3, l: 'Rows', f: num }, { k: 4, l: 'Status', al: 'l', f: () => okChip(true, 'Synced') }], SOURCES),
-      'All connectors write to one DuckDB file on your machine. Sandbox now; v0.2 switches each source to its live connector.')}
+      'All data goes to one DuckDB file on your machine. Sandbox data for now.')}
   </div>`;
 } };
 
@@ -1410,27 +1418,27 @@ PAGES['tr/experiments'] = { noFilters: true, filters: [], render() {
   const done = E.filter(e => !e.running), wins = done.filter(e => /ship/i.test(e.decision));
   const ab = E.filter(e => e.n_a);
   const fmtRate = (e, v) => /ROAS/.test(e.metric) ? xx(v) : pct(v, v < .02 ? 2 : 1);
-  const forest = chart({ textStyle: { fontFamily: 'Inter Tight' }, grid: { left: 6, right: 30, top: 10, bottom: 30, containLabel: true },
-    tooltip: { trigger: 'item', backgroundColor: '#fff', borderColor: '#E4E4E4', textStyle: { color: '#17120F', fontSize: 12 }, formatter: q => { const e = ab[q.dataIndex]; return `<b>${esc(e.name)}</b><br>Lift ${pct(e.lift, 1)} (95% CI ${pct(e.lo, 0)} to ${pct(e.hi, 0)})<br>p = ${e.p.toFixed(3)}`; } },
-    yAxis: { type: 'category', inverse: true, data: ab.map(e => e.name), axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: '#17120F', width: 230, overflow: 'truncate' } },
-    xAxis: { type: 'value', axisLabel: { color: '#6B6B6B', formatter: v => (v * 100).toFixed(0) + '%' }, splitLine: { lineStyle: { color: '#ecebe6' } } },
+  const forest = chart({ textStyle: { fontFamily: 'Inter' }, grid: { left: 20, right: 30, top: 10, bottom: 30, containLabel: true },
+    tooltip: { trigger: 'item', backgroundColor: '#fff', borderColor: '#E4E4E4', textStyle: { color: '#18181b', fontSize: 14 }, formatter: q => { const e = ab[q.dataIndex]; return `<b>${esc(e.name)}</b><br>Lift ${pct(e.lift, 1)} (95% CI ${pct(e.lo, 0)} to ${pct(e.hi, 0)})<br>p = ${e.p.toFixed(3)}`; } },
+    yAxis: { type: 'category', inverse: true, data: ab.map(e => e.name), axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: '#18181b', width: 320, overflow: 'truncate' } },
+    xAxis: { type: 'value', axisLabel: { color: '#52525b', formatter: v => (v * 100).toFixed(0) + '%' }, splitLine: { lineStyle: { color: '#ececef' } } },
     series: [{ type: 'custom', encode: { x: [0, 1, 3], y: 2 }, data: ab.map((e, i) => [e.lo, e.hi, i, e.lift, e.p < .05 ? 1 : 0]), renderItem: (params, api) => {
-      const a = api.coord([api.value(0), api.value(2)]), b = api.coord([api.value(1), api.value(2)]), c = api.coord([api.value(3), api.value(2)]), col = api.value(4) ? (api.value(3) > 0 ? '#0ca30c' : '#d03b3b') : '#6B6B6B';
+      const a = api.coord([api.value(0), api.value(2)]), b = api.coord([api.value(1), api.value(2)]), c = api.coord([api.value(3), api.value(2)]), col = api.value(4) ? (api.value(3) > 0 ? '#5ea500' : '#e7000b') : '#52525b';
       return { type: 'group', children: [{ type: 'line', shape: { x1: a[0], y1: a[1], x2: b[0], y2: b[1] }, style: { stroke: col, lineWidth: 3, lineCap: 'round' } },
         { type: 'circle', shape: { cx: c[0], cy: c[1], r: 7 }, style: { fill: col, stroke: '#fff', lineWidth: 2 } }] }; },
-      markLine: { silent: true, symbol: 'none', lineStyle: { color: '#17120F', type: 'solid', width: 1 }, label: { show: false }, data: [{ xAxis: 0 }] } }] }, 60 + ab.length * 44);
+      markLine: { silent: true, symbol: 'none', lineStyle: { color: '#18181b', type: 'solid', width: 1 }, label: { show: false }, data: [{ xAxis: 0 }] } }] }, 60 + ab.length * 44);
   const decChip = d => /ship/i.test(d) ? `<span class="status ok"><span class="ic">✓</span>${esc(d)}</span>` : /reject/i.test(d) ? `<span class="status no"><span class="ic">✕</span>${esc(d)}</span>` : /running/i.test(d) ? `<span class="sev s2">${esc(d)}</span>` : `<span class="sev s1">${esc(d)}</span>`;
   const eCard = e => `<div class="card exp"><div class="hd" style="display:flex;justify-content:space-between;gap:10px;align-items:center"><span class="tag">${esc(e.area)}</span>${decChip(e.decision)}</div>
-    <h4 style="margin:10px 0 4px;font-size:16px">${esc(e.name)}</h4><div class="sub">${esc(e.hypothesis)}</div>
+    <h4 style="margin:12px 0 4px;font-size:var(--t-h3);font-weight:600">${esc(e.name)}</h4><div class="sub">${esc(e.hypothesis)}</div>
     <div class="owner" style="margin-top:6px">${esc(e.metric)} · ${fmtD(e.s)} → ${fmtD(e.e)}${e.n_a ? ` · ${num(e.n_a + e.n_b)} in the test` : ''}</div>
-    <div class="abbars">${[['Control', e.rate_a, e.n_a, '#6B6B6B'], ['Variant', e.rate_b, e.n_b, e.lift >= 0 ? PAL[2] : PAL[7]]].map(([l, v, n, c]) => `<div class="abrow"><span>${l}</span><div class="abtrack"><i style="width:${Math.min(100, v / Math.max(e.rate_a, e.rate_b) * 100)}%;background:${c}"></i></div><b>${fmtRate(e, v)}</b></div>`).join('')}</div>
-    <div class="abft"><b style="color:${e.lift >= 0 ? '#006300' : '#b42424'}">${e.lift >= 0 ? '+' : ''}${pct(e.lift, 1)}</b>${e.p == null ? '<span class="owner">Geo holdout: incremental vs platform-reported ROAS</span>' : `<span class="owner">p = ${e.p.toFixed(3)} · ${e.p < .05 ? 'significant' : 'not significant yet'}</span>`}</div></div>`;
+    <div class="abbars">${[['Control', e.rate_a, e.n_a, '#52525b'], ['Variant', e.rate_b, e.n_b, e.lift >= 0 ? PAL[2] : PAL[7]]].map(([l, v, n, c]) => `<div class="abrow"><span>${l}</span><div class="abtrack"><i style="width:${Math.min(100, v / Math.max(e.rate_a, e.rate_b) * 100)}%;background:${c}"></i></div><b>${fmtRate(e, v)}</b></div>`).join('')}</div>
+    <div class="abft"><b style="color:${e.lift >= 0 ? '#3c6300' : '#c10007'}">${e.lift >= 0 ? '+' : ''}${pct(e.lift, 1)}</b>${e.p == null ? '<span class="owner">Geo holdout: incremental vs platform-reported ROAS</span>' : `<span class="owner">p = ${e.p.toFixed(3)} · ${e.p < .05 ? 'significant' : 'not significant yet'}</span>`}</div></div>`;
   return `<div class="page-h"><div><h1>Experiments</h1><p>Every test, its result and the decision taken. The loop that turns the dashboard into action.</p></div><span class="owner">Owner: marketing manager · weekly review</span></div>
   <div class="grid g4">
     ${kpi({ lbl: 'Tests completed', cur: done.length })}${kpi({ lbl: 'Win rate', cur: div(wins.length, done.length), fmt: v => pct(v, 0), meta: 'Typical: 1 in 3 tests wins' })}
     ${kpi({ lbl: 'Running now', cur: E.filter(e => e.running).length })}${kpi({ lbl: 'Average lift of winners', cur: div(sum(wins, 'lift'), wins.length), fmt: v => '+' + pct(v, 0) })}
   </div>
-  <div style="margin-top:14px">${card('Lift with 95% confidence interval', forest, 'Green = significant win, red = significant loss, grey = can\'t tell yet (the bar crosses 0). Decide on the bar, not on the dot.')}</div>
+  <div style="margin-top:14px">${card('Lift with 95% confidence interval', forest, 'Green = real win. Red = real loss. Grey = not sure yet. Read the bar, not the dot.')}</div>
   <div class="sec">Log</div><div class="grid g3">${E.map(eCard).join('')}</div>`;
 } };
 
@@ -1459,7 +1467,7 @@ PAGES['tr/definitions'] = { noFilters: true, filters: [], render() {
   ];
   return `<div class="page-h"><div><h1>Definitions</h1><p>One meaning per number. If a meeting argues about a number, the answer is here.</p></div><span class="owner">Owner: marketing ops</span></div>
   ${card('Metrics', table([{ k: 0, l: 'Metric', al: 'l', f: v => `<b>${esc(v)}</b>` }, { k: 1, l: 'Meaning', al: 'l', f: v => esc(v) }, { k: 2, l: 'Formula', al: 'l', f: v => `<code>${esc(v)}</code>` }, { k: 3, l: 'Source of truth', al: 'l' }, { k: 4, l: 'Used on', al: 'l' }], D),
-    'Rule: one source of truth per metric. Leads come from the CRM, sales from the shop, spend from the ad platforms, traffic from GA4. Never add a platform\'s conversions to the CRM\'s.')}`;
+    'One source per metric. Leads: CRM. Sales: shop. Spend: ad platforms. Traffic: GA4.')}`;
 } };
 // page-local controls (campaign picker, sequence picker, renewals toggle)
 document.getElementById('page').addEventListener('change', e => {
@@ -1473,7 +1481,7 @@ let lastRoute;
 
 // ---------- AI Chat (#/ai) ----------
 // The page is drawn by ai-chat.js (prebuilt from ai-chat/, ~770 KB, ~195 KB gzipped), loaded only when this page opens.
-PAGES.ai = { filters: ['channel', 'type', 'product'], render() {
+PAGES.ai = { noFilters: true, filters: [], render() {
   return `<div class="page-h"><div><h1>AI Chat</h1><p>Ask a question. The answer uses the numbers for ${fmtR(R())} and comes back as cards and charts.</p></div>
     <span class="owner">Asking sends this period's summary numbers to an AI model (via OpenUI). Nothing is sent until you ask.</span></div><div id="ai-chat"></div>`;
 } };
@@ -1520,4 +1528,5 @@ document.getElementById('login').addEventListener('click', () => {  // demo: no 
   let t = document.querySelector('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; document.body.appendChild(t); }
   t.textContent = 'Demo version: login is turned off. All data here is sandbox data.'; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 2600);
 });
-render();
+// charts measure text when drawn: wait for Inter, or legends overlap
+Promise.all(['400', '500', '600'].map(w => document.fonts.load(`${w} 14px Inter`))).finally(render);

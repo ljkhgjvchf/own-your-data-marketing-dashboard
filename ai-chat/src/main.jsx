@@ -66,7 +66,7 @@ function Chat() {
       {msgs.length === 0 && (
         <div className="card ai-start">
           <h3>Ask your dashboard</h3>
-          <div className="sub">Change the period or filters above and the answers follow them.</div>
+          <div className="sub">Ask about any number. Answers use the period shown above.</div>
           <div className="ai-starters">{STARTERS.map((s) => <button key={s} type="button" onClick={() => ask(s)}>{s}</button>)}</div>
         </div>
       )}
